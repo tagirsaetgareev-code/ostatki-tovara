@@ -78,9 +78,13 @@
 4. Блок «Куда и сколько догрузить» верно показывает склады с низким запасом дней и пересчитывает количество штук, если поменять целевой запас дней в «Настройках расчёта».
 5. В открытом коде репозитория нет ни одного API-ключа, пароля или ссылки с секретами; время последнего обновления отображается в шапке и меняется после запуска обновления `data.json`.
 
-## 7. Ссылки на публикацию
-- **Живое приложение (GitHub Pages):** https://tagirsaetgareev-code.github.io/ostatki-tovara/
+## 7. Ссылки на публикацию и как выкладывается
+- **Где выложено:** оба хостинга — GitHub Pages и Vercel (репозиторий открытый / public).
+- **Vercel (основная короткая ссылка):** https://ostatki-tovara.vercel.app
+- **GitHub Pages (резервная ссылка):** https://tagirsaetgareev-code.github.io/ostatki-tovara/
 - **Репозиторий на GitHub:** https://github.com/tagirsaetgareev-code/ostatki-tovara
+- **Тестовая Google Таблица (автообновление `data.json` каждые 4 часа):** https://docs.google.com/spreadsheets/d/1gl0syDs_nz_b0quyqpdgCHQDVCurBLdhG6RAAhu6mYE/edit
+- **Как выкладываются обновления:** достаточно отправить изменения в ветку `main` на GitHub (`git push`) — Vercel сам обновит сайт за 10–60 секунд (а для отдельных веток создаст отдельную ссылку-превью). Перед выкладкой всегда повышать номер версии в `sw.js`.
 
 ## 8. Правило обновлений PWA (Service Worker)
 - В файле `sw.js` в верхней строке указан номер версии кэша (`CACHE_VERSION = 'ostatki-tovara-v1'`).
