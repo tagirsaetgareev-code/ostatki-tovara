@@ -18,10 +18,10 @@
       wbSku: 'WB-18492011',
       ffStock: 145,
       warehouses: [
-        { id: 'w-101', platform: 'ozon', name: 'Хоругвино (Москва)', inSale: 28, inTransit: 0, inAcceptance: 15, dailySales: 6.2 },
-        { id: 'w-102', platform: 'ozon', name: 'Санкт-Петербург РФЦ', inSale: 42, inTransit: 20, inAcceptance: 0, dailySales: 3.0 },
-        { id: 'w-103', platform: 'wb', name: 'Коледино (Москва)', inSale: 34, inTransit: 0, inAcceptance: 0, dailySales: 5.5 },
-        { id: 'w-104', platform: 'wb', name: 'Казань', inSale: 51, inTransit: 0, inAcceptance: 0, dailySales: 2.1 },
+        { id: 'w-101', platform: 'ozon', name: 'Хоругвино (Москва)', inSale: 28, inTransit: 0, inAcceptance: 15, toClient: 18, fromClient: 2, dailySales: 6.2 },
+        { id: 'w-102', platform: 'ozon', name: 'Санкт-Петербург РФЦ', inSale: 42, inTransit: 20, inAcceptance: 0, toClient: 9, fromClient: 1, dailySales: 3.0 },
+        { id: 'w-103', platform: 'wb', name: 'Коледино (Москва)', inSale: 34, inTransit: 0, inAcceptance: 0, toClient: 14, fromClient: 3, dailySales: 5.5 },
+        { id: 'w-104', platform: 'wb', name: 'Казань', inSale: 51, inTransit: 0, inAcceptance: 0, toClient: 6, fromClient: 0, dailySales: 2.1 },
       ],
     },
     {
@@ -32,9 +32,9 @@
       wbSku: 'WB-18492044',
       ffStock: 60,
       warehouses: [
-        { id: 'w-201', platform: 'ozon', name: 'Пушкино-2 (Москва)', inSale: 19, inTransit: 0, inAcceptance: 10, dailySales: 5.0 },
-        { id: 'w-202', platform: 'ozon', name: 'Ростов-на-Дону', inSale: 12, inTransit: 0, inAcceptance: 0, dailySales: 2.4 },
-        { id: 'w-203', platform: 'wb', name: 'Электросталь', inSale: 25, inTransit: 30, inAcceptance: 0, dailySales: 6.8 },
+        { id: 'w-201', platform: 'ozon', name: 'Пушкино-2 (Москва)', inSale: 19, inTransit: 0, inAcceptance: 10, toClient: 15, fromClient: 1, dailySales: 5.0 },
+        { id: 'w-202', platform: 'ozon', name: 'Ростов-на-Дону', inSale: 12, inTransit: 0, inAcceptance: 0, toClient: 7, fromClient: 0, dailySales: 2.4 },
+        { id: 'w-203', platform: 'wb', name: 'Электросталь', inSale: 25, inTransit: 30, inAcceptance: 0, toClient: 21, fromClient: 4, dailySales: 6.8 },
       ],
     },
     {
@@ -45,9 +45,9 @@
       wbSku: 'WB-18492089',
       ffStock: 310,
       warehouses: [
-        { id: 'w-301', platform: 'ozon', name: 'Хоругвино (Москва)', inSale: 120, inTransit: 0, inAcceptance: 0, dailySales: 4.1 },
-        { id: 'w-302', platform: 'wb', name: 'Коледино (Москва)', inSale: 95, inTransit: 40, inAcceptance: 0, dailySales: 4.5 },
-        { id: 'w-303', platform: 'wb', name: 'Екатеринбург', inSale: 22, inTransit: 0, inAcceptance: 0, dailySales: 3.2 },
+        { id: 'w-301', platform: 'ozon', name: 'Хоругвино (Москва)', inSale: 120, inTransit: 0, inAcceptance: 0, toClient: 12, fromClient: 1, dailySales: 4.1 },
+        { id: 'w-302', platform: 'wb', name: 'Коледино (Москва)', inSale: 95, inTransit: 40, inAcceptance: 0, toClient: 13, fromClient: 2, dailySales: 4.5 },
+        { id: 'w-303', platform: 'wb', name: 'Екатеринбург', inSale: 22, inTransit: 0, inAcceptance: 0, toClient: 8, fromClient: 1, dailySales: 3.2 },
       ],
     },
     {
@@ -58,8 +58,8 @@
       wbSku: '',
       ffStock: 90,
       warehouses: [
-        { id: 'w-401', platform: 'ozon', name: 'Хоругвино (Москва)', inSale: 64, inTransit: 0, inAcceptance: 25, dailySales: 2.8 },
-        { id: 'w-402', platform: 'ozon', name: 'Екатеринбург РФЦ', inSale: 14, inTransit: 0, inAcceptance: 0, dailySales: 1.9 },
+        { id: 'w-401', platform: 'ozon', name: 'Хоругвино (Москва)', inSale: 64, inTransit: 0, inAcceptance: 25, toClient: 9, fromClient: 1, dailySales: 2.8 },
+        { id: 'w-402', platform: 'ozon', name: 'Екатеринбург РФЦ', inSale: 14, inTransit: 0, inAcceptance: 0, toClient: 5, fromClient: 0, dailySales: 1.9 },
       ],
     },
     {
@@ -70,8 +70,8 @@
       wbSku: 'WB-18492150',
       ffStock: 25,
       warehouses: [
-        { id: 'w-501', platform: 'ozon', name: 'Санкт-Петербург РФЦ', inSale: 16, inTransit: 0, inAcceptance: 12, dailySales: 3.6 },
-        { id: 'w-502', platform: 'wb', name: 'Краснодар', inSale: 18, inTransit: 0, inAcceptance: 0, dailySales: 3.0 },
+        { id: 'w-501', platform: 'ozon', name: 'Санкт-Петербург РФЦ', inSale: 16, inTransit: 0, inAcceptance: 12, toClient: 11, fromClient: 2, dailySales: 3.6 },
+        { id: 'w-502', platform: 'wb', name: 'Краснодар', inSale: 18, inTransit: 0, inAcceptance: 0, toClient: 10, fromClient: 2, dailySales: 3.0 },
       ],
     },
     {
@@ -82,8 +82,8 @@
       wbSku: 'WB-18492203',
       ffStock: 240,
       warehouses: [
-        { id: 'w-601', platform: 'ozon', name: 'Хоругвино (Москва)', inSale: 110, inTransit: 0, inAcceptance: 0, dailySales: 3.0 },
-        { id: 'w-602', platform: 'wb', name: 'Коледино (Москва)', inSale: 140, inTransit: 0, inAcceptance: 0, dailySales: 3.5 },
+        { id: 'w-601', platform: 'ozon', name: 'Хоругвино (Москва)', inSale: 110, inTransit: 0, inAcceptance: 0, toClient: 8, fromClient: 1, dailySales: 3.0 },
+        { id: 'w-602', platform: 'wb', name: 'Коледино (Москва)', inSale: 140, inTransit: 0, inAcceptance: 0, toClient: 11, fromClient: 1, dailySales: 3.5 },
       ],
     },
   ];
@@ -244,6 +244,8 @@
       inSale: Math.max(0, Math.round(Number(w.inSale) || 0)),
       inTransit: Math.max(0, Math.round(Number(w.inTransit) || 0)),
       inAcceptance: Math.max(0, Math.round(Number(w.inAcceptance) || 0)),
+      toClient: Math.max(0, Math.round(Number(w.toClient) || 0)),
+      fromClient: Math.max(0, Math.round(Number(w.fromClient) || 0)),
       dailySales: Math.max(0, Number(w.dailySales) || 0),
     };
   }
@@ -281,8 +283,11 @@
     const warehouses = product.warehouses.map(analyzeWarehouse);
     let ozonInSale = 0, ozonInTransit = 0, ozonInAcceptance = 0, ozonSales = 0;
     let wbInSale = 0, wbInTransit = 0, wbInAcceptance = 0, wbSales = 0;
+    let totalToClient = 0, totalFromClient = 0;
 
     for (const w of warehouses) {
+      totalToClient += w.toClient;
+      totalFromClient += w.fromClient;
       if (w.platform === 'ozon') {
         ozonInSale += w.inSale;
         ozonInTransit += w.inTransit;
@@ -298,7 +303,8 @@
 
     const totalTransit = ozonInTransit + wbInTransit;
     const totalAcceptance = ozonInAcceptance + wbInAcceptance;
-    const totalInTurnover = ozonInSale + wbInSale + totalTransit + totalAcceptance + product.ffStock;
+    const totalInTurnover =
+      ozonInSale + wbInSale + totalTransit + totalAcceptance + totalToClient + totalFromClient + product.ffStock;
 
     const urgentWarehouses = warehouses
       .filter((w) => w.isUrgent)
@@ -332,6 +338,8 @@
       wbSales,
       totalTransit,
       totalAcceptance,
+      totalToClient,
+      totalFromClient,
       totalInTurnover,
       urgentWarehouses,
       totalUrgentNeed,
@@ -352,13 +360,16 @@
 
     const analyzed = state.products.map(analyzeProduct);
 
-    // 6 KPI totals
-    let sumOzon = 0, sumWb = 0, sumTransit = 0, sumAcceptance = 0, sumFf = 0, sumTotal = 0;
+    // 8 KPI totals
+    let sumOzon = 0, sumWb = 0, sumTransit = 0, sumAcceptance = 0;
+    let sumToClient = 0, sumFromClient = 0, sumFf = 0, sumTotal = 0;
     for (const a of analyzed) {
       sumOzon += a.ozonInSale;
       sumWb += a.wbInSale;
       sumTransit += a.totalTransit;
       sumAcceptance += a.totalAcceptance;
+      sumToClient += a.totalToClient;
+      sumFromClient += a.totalFromClient;
       sumFf += a.product.ffStock;
       sumTotal += a.totalInTurnover;
     }
@@ -369,6 +380,8 @@
     $('kpiWb').textContent = formatInt(sumWb);
     $('kpiTransit').textContent = formatInt(sumTransit);
     $('kpiAcceptance').textContent = formatInt(sumAcceptance);
+    $('kpiToClient').textContent = formatInt(sumToClient);
+    $('kpiFromClient').textContent = formatInt(sumFromClient);
     $('kpiFf').textContent = formatInt(sumFf);
 
     const isEmpty = analyzed.length === 0;
@@ -551,6 +564,10 @@
             <td class="num">${ozonCell}</td>
             <td class="num">${wbCell}</td>
             <td class="num">
+              <div class="stock-main">${formatInt(a.totalToClient)}</div>
+              <div class="stock-sub">от клиента: ${formatInt(a.totalFromClient)}</div>
+            </td>
+            <td class="num">
               <div class="ff-cell-value ${a.ffShortage > 0 ? 'is-short' : ''}">${formatInt(p.ffStock)} шт</div>
               <div class="stock-sub">общий остаток</div>
             </td>
@@ -604,6 +621,9 @@
               </div>
             </div>
             <div class="m-card-foot">
+              <div class="stock-sub" style="width:100%;margin-bottom:4px">
+                К клиенту / ПВЗ: <strong>${formatInt(a.totalToClient)}</strong> шт · От клиента: <strong>${formatInt(a.totalFromClient)}</strong> шт
+              </div>
               ${renderRecommendationBadge(a)}
               <span class="stock-sub">Подробнее</span>
             </div>
@@ -664,6 +684,8 @@
                 <td class="num">${formatInt(w.inSale)}</td>
                 <td class="num">${formatInt(w.inTransit)}</td>
                 <td class="num">${formatInt(w.inAcceptance)}</td>
+                <td class="num">${formatInt(w.toClient)}</td>
+                <td class="num">${formatInt(w.fromClient)}</td>
                 <td class="num">${formatDecimal(w.dailySales)}</td>
                 <td class="num">${daysText}</td>
                 <td class="num">${shipText}</td>
@@ -671,7 +693,7 @@
             `;
           })
           .join('')
-      : '<tr><td colspan="8" style="text-align:center;color:var(--ink-muted)">Склады пока не добавлены</td></tr>';
+      : '<tr><td colspan="10" style="text-align:center;color:var(--ink-muted)">Склады пока не добавлены</td></tr>';
 
     $('detailModalBody').innerHTML = `
       <div class="detail-summary-grid">
@@ -684,8 +706,8 @@
           <div class="detail-stat-val">${formatInt(product.ffStock)} шт</div>
         </div>
         <div class="detail-stat">
-          <div class="detail-stat-label">В пути + в приёмке</div>
-          <div class="detail-stat-val">${formatInt(a.totalTransit + a.totalAcceptance)} шт</div>
+          <div class="detail-stat-label">К клиенту / от клиента</div>
+          <div class="detail-stat-val">${formatInt(a.totalToClient)} / ${formatInt(a.totalFromClient)}</div>
         </div>
         <div class="detail-stat">
           <div class="detail-stat-label">Нужно догрузить</div>
@@ -704,6 +726,8 @@
               <th class="num">В продаже</th>
               <th class="num">В пути</th>
               <th class="num">В приёмке</th>
+              <th class="num">К клиенту</th>
+              <th class="num">От клиента</th>
               <th class="num">Прод/день</th>
               <th class="num">Запас</th>
               <th class="num">Догрузить</th>
@@ -746,6 +770,14 @@
       <label>
         В приёмке
         <input type="number" name="whInAcceptance" min="0" step="1" value="${w.inAcceptance ?? 0}">
+      </label>
+      <label>
+        К клиенту
+        <input type="number" name="whToClient" min="0" step="1" value="${w.toClient ?? 0}">
+      </label>
+      <label>
+        От клиента
+        <input type="number" name="whFromClient" min="0" step="1" value="${w.fromClient ?? 0}">
       </label>
       <label>
         Прод/день
@@ -793,6 +825,8 @@
         inSale: row.querySelector('[name="whInSale"]').value,
         inTransit: row.querySelector('[name="whInTransit"]').value,
         inAcceptance: row.querySelector('[name="whInAcceptance"]').value,
+        toClient: row.querySelector('[name="whToClient"]').value,
+        fromClient: row.querySelector('[name="whFromClient"]').value,
         dailySales: row.querySelector('[name="whDailySales"]').value,
       })
     );

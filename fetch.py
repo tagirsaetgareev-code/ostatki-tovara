@@ -81,6 +81,8 @@ def build_products(csv_text: str) -> list[dict]:
                     "inSale": parse_int(row.get("В продаже")),
                     "inTransit": parse_int(row.get("В пути")),
                     "inAcceptance": parse_int(row.get("В приёмке")),
+                    "toClient": parse_int(row.get("В пути до клиента")),
+                    "fromClient": parse_int(row.get("От клиента")),
                     "dailySales": parse_float(row.get("Продаж в день")),
                 }
             )

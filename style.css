@@ -266,7 +266,7 @@ label.file-btn:focus-within {
 /* KPI Grid */
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 20px;
 }
@@ -284,6 +284,8 @@ label.file-btn:focus-within {
 .kpi-wb { border-top-color: var(--accent-wb); }
 .kpi-transit { border-top-color: #0284C7; }
 .kpi-acceptance { border-top-color: #D97706; }
+.kpi-to-client { border-top-color: #0F766E; }
+.kpi-from-client { border-top-color: #E11D48; }
 .kpi-ff { border-top-color: var(--status-ok); }
 
 .kpi-label {
@@ -1013,7 +1015,7 @@ label.file-btn:focus-within {
   padding: 10px;
   background: var(--bg-subtle);
   display: grid;
-  grid-template-columns: 100px 1.4fr repeat(4, minmax(64px, 1fr)) 36px;
+  grid-template-columns: 92px 1.3fr repeat(6, minmax(56px, 1fr)) 36px;
   gap: 8px;
   align-items: end;
 }

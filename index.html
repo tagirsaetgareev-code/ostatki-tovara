@@ -51,7 +51,7 @@
 
     <!-- Основной контент -->
     <main class="main-content" id="dashboardContent">
-      <!-- 6 карточек-итогов -->
+      <!-- 8 карточек-итогов -->
       <section class="kpi-grid" aria-label="Сводка по всему обороту">
         <article class="kpi-card kpi-total">
           <div class="kpi-label">Всего в обороте</div>
@@ -69,14 +69,24 @@
           <div class="kpi-sub">в продаже сейчас</div>
         </article>
         <article class="kpi-card kpi-transit">
-          <div class="kpi-label">В пути</div>
+          <div class="kpi-label">В пути (поставки)</div>
           <div class="kpi-value" id="kpiTransit">0</div>
-          <div class="kpi-sub">едет в поставках</div>
+          <div class="kpi-sub">едет на склады МП</div>
         </article>
         <article class="kpi-card kpi-acceptance">
           <div class="kpi-label">В приёмке</div>
           <div class="kpi-value" id="kpiAcceptance">0</div>
           <div class="kpi-sub">не село на остаток</div>
+        </article>
+        <article class="kpi-card kpi-to-client">
+          <div class="kpi-label">В пути до клиента</div>
+          <div class="kpi-value" id="kpiToClient">0</div>
+          <div class="kpi-sub">едет / на ПВЗ (не в продаже)</div>
+        </article>
+        <article class="kpi-card kpi-from-client">
+          <div class="kpi-label">От клиента</div>
+          <div class="kpi-value" id="kpiFromClient">0</div>
+          <div class="kpi-sub">возвраты (не в продаже)</div>
         </article>
         <article class="kpi-card kpi-ff">
           <div class="kpi-label">На складе ФФ</div>
@@ -159,6 +169,7 @@
                 <th>Товар / баркод и артикулы</th>
                 <th class="num">Ozon (прод / путь / приём)</th>
                 <th class="num">WB (прод / путь / приём)</th>
+                <th class="num">К / от клиента</th>
                 <th class="num">Склад ФФ</th>
                 <th class="num">Продаж / день</th>
                 <th class="num">Мин. запас</th>
