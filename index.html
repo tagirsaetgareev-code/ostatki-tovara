@@ -47,6 +47,7 @@
 
     <!-- Уведомления -->
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <div id="syncBanner" class="sync-banner" role="status" aria-live="polite" hidden></div>
 
     <!-- Основной контент -->
     <main class="main-content" id="dashboardContent">
@@ -277,8 +278,9 @@
         <div class="settings-divider"></div>
 
         <div class="settings-tools">
-          <div class="settings-tools-title">Управление тестовыми данными</div>
+          <div class="settings-tools-title">Управление данными</div>
           <div class="settings-tools-buttons">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnSyncFromFeed">Обновить из data.json</button>
             <button type="button" class="btn btn-secondary btn-sm" id="btnRestoreDemo">Загрузить тестовые товары</button>
             <button type="button" class="btn btn-danger-ghost btn-sm" id="btnClearAllData">Очистить все данные</button>
           </div>

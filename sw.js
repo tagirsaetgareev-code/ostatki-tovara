@@ -1,12 +1,13 @@
 // Номер версии кэша. При каждой выкладке новой версии на GitHub нужно увеличить число (v2, v3, ...),
 // иначе телефон продолжит открывать старую сохранённую версию.
-const CACHE_VERSION = 'ostatki-tovara-v1';
+const CACHE_VERSION = 'ostatki-tovara-v2';
 
 const CORE_ASSETS = [
   './',
   './index.html',
   './style.css',
   './app.js',
+  './data.json',
   './manifest.webmanifest',
   './icon.svg',
   './icon-192.png',

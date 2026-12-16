@@ -1,0 +1,38 @@
+name: Обновление остатков (data.json)
+
+on:
+  schedule:
+    # Каждые 4 часа по UTC: 00:00, 04:00, 08:00, 12:00, 16:00, 20:00 UTC
+    # (по Екатеринбургу UTC+5: 05:00, 09:00, 13:00, 17:00, 21:00, 01:00)
+    - cron: '0 */4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-data:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Получить код репозитория
+        uses: actions/checkout@v4
+
+      - name: Настроить Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Собрать свежие данные в data.json
+        run: python3 fetch.py
+
+      - name: Сохранить data.json в репозиторий, если есть изменения
+        run: |
+          if git diff --quiet data.json; then
+            echo "Изменений в data.json нет"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data.json
+          git commit -m "Автообновление data.json"
+          git push

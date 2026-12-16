@@ -93,6 +93,7 @@
     settings: { ...DEFAULT_SETTINGS },
     updatedAt: null,
     isDemo: true,
+    sourceLabel: 'Тестовые данные',
     ui: {
       dispatchPlatform: 'all',
       statusFilter: 'all',
@@ -157,6 +158,7 @@
       version: 1,
       updatedAt: state.updatedAt,
       isDemo: state.isDemo,
+      sourceLabel: state.sourceLabel,
       settings: state.settings,
       products: state.products,
     };
@@ -180,6 +182,7 @@
           };
           state.updatedAt = parsed.updatedAt || new Date().toISOString();
           state.isDemo = Boolean(parsed.isDemo);
+          state.sourceLabel = parsed.sourceLabel || (state.isDemo ? 'Тестовые данные' : 'Ваши данные (в браузере)');
           return;
         }
       }
@@ -192,7 +195,39 @@
     state.settings = { ...DEFAULT_SETTINGS };
     state.updatedAt = new Date().toISOString();
     state.isDemo = true;
+    state.sourceLabel = 'Тестовые данные';
     saveState();
+  }
+
+  async function syncFromFeed(force = false) {
+    const banner = $('syncBanner');
+    try {
+      const res = await fetch('./data.json', { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const feed = await res.json();
+      if (!feed || !Array.isArray(feed.products) || feed.products.length === 0) {
+        throw new Error('Пустой data.json');
+      }
+
+      if (banner) banner.hidden = true;
+
+      // Обновляем автоматически, если не было ручных правок в браузере, или если пользователь нажал «Обновить из data.json»
+      if (force || state.isDemo) {
+        state.products = feed.products.map(normalizeProduct);
+        state.updatedAt = feed.updatedAt || new Date().toISOString();
+        state.isDemo = true;
+        state.sourceLabel = feed.source || 'Google Таблица (автообновление)';
+        saveState();
+        render();
+        if (force) showToast('Данные обновлены из Google Таблицы');
+      }
+    } catch (_) {
+      if (banner) {
+        banner.textContent = 'Не удалось загрузить свежий data.json — показываем сохранённые в браузере данные.';
+        banner.hidden = false;
+      }
+      if (force) showToast('Не удалось загрузить data.json — оставили текущие данные');
+    }
   }
 
   function clampInt(val, min, max, fallback) {
@@ -310,7 +345,7 @@
   function render() {
     $('lastUpdatedText').textContent = formatDateTime(state.updatedAt);
     const badge = $('dataSourceBadge');
-    badge.textContent = state.isDemo ? 'Тестовые данные' : 'Ваши данные (в браузере)';
+    badge.textContent = state.sourceLabel || (state.isDemo ? 'Тестовые данные' : 'Ваши данные (в браузере)');
 
     $('dispatchRuleSummary').textContent =
       `Показываем склады с запасом меньше ${state.settings.urgentDays} дней — считаем догрузку до ${state.settings.targetDays} дней продаж`;
@@ -783,6 +818,7 @@
 
     state.updatedAt = new Date().toISOString();
     state.isDemo = false;
+    state.sourceLabel = 'Ваши данные (в браузере)';
     saveState();
     $('editModal').hidden = true;
     render();
@@ -885,6 +921,11 @@
       saveState();
       render();
       showToast('Настройки сброшены по умолчанию');
+    });
+
+    $('btnSyncFromFeed').addEventListener('click', () => {
+      $('settingsModal').hidden = true;
+      syncFromFeed(true);
     });
 
     $('btnRestoreDemo').addEventListener('click', () => {
@@ -1008,11 +1049,15 @@
   loadState();
   bindEvents();
   render();
+  syncFromFeed(false);
 
   // Регистрация Service Worker для работы без интернета (PWA)
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    });
+    const registerSw = () => navigator.serviceWorker.register('./sw.js').catch(() => {});
+    if (document.readyState === 'complete') {
+      registerSw();
+    } else {
+      window.addEventListener('load', registerSw);
+    }
   }
 })();

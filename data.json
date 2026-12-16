@@ -1,0 +1,212 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-16T11:34:39+00:00",
+  "source": "Google Таблица (тестовые данные)",
+  "productsCount": 6,
+  "products": [
+    {
+      "id": "sheet-1",
+      "name": "Увлажнитель воздуха ультразвуковой 4 л (белый)",
+      "barcode": "4680123450011",
+      "ozonSku": "OZ-HUM-400W",
+      "wbSku": "WB-18492011",
+      "ffStock": 145,
+      "warehouses": [
+        {
+          "id": "sw-1",
+          "platform": "ozon",
+          "name": "Хоругвино (Москва)",
+          "inSale": 28,
+          "inTransit": 0,
+          "inAcceptance": 15,
+          "dailySales": 6.2
+        },
+        {
+          "id": "sw-2",
+          "platform": "ozon",
+          "name": "Санкт-Петербург РФЦ",
+          "inSale": 42,
+          "inTransit": 20,
+          "inAcceptance": 0,
+          "dailySales": 3.0
+        },
+        {
+          "id": "sw-3",
+          "platform": "wb",
+          "name": "Коледино (Москва)",
+          "inSale": 34,
+          "inTransit": 0,
+          "inAcceptance": 0,
+          "dailySales": 5.5
+        },
+        {
+          "id": "sw-4",
+          "platform": "wb",
+          "name": "Казань",
+          "inSale": 51,
+          "inTransit": 0,
+          "inAcceptance": 0,
+          "dailySales": 2.1
+        }
+      ]
+    },
+    {
+      "id": "sheet-2",
+      "name": "Повербанк 20 000 мАч с быстрой зарядкой 22.5 Вт",
+      "barcode": "4680123450028",
+      "ozonSku": "OZ-PB-20K",
+      "wbSku": "WB-18492044",
+      "ffStock": 60,
+      "warehouses": [
+        {
+          "id": "sw-5",
+          "platform": "ozon",
+          "name": "Пушкино-2 (Москва)",
+          "inSale": 19,
+          "inTransit": 0,
+          "inAcceptance": 10,
+          "dailySales": 5.0
+        },
+        {
+          "id": "sw-6",
+          "platform": "ozon",
+          "name": "Ростов-на-Дону",
+          "inSale": 12,
+          "inTransit": 0,
+          "inAcceptance": 0,
+          "dailySales": 2.4
+        },
+        {
+          "id": "sw-7",
+          "platform": "wb",
+          "name": "Электросталь",
+          "inSale": 25,
+          "inTransit": 30,
+          "inAcceptance": 0,
+          "dailySales": 6.8
+        }
+      ]
+    },
+    {
+      "id": "sheet-3",
+      "name": "Сетевой фильтр с 4 розетками и USB-C (2 м)",
+      "barcode": "4680123450035",
+      "ozonSku": "OZ-PWR-4USB",
+      "wbSku": "WB-18492089",
+      "ffStock": 310,
+      "warehouses": [
+        {
+          "id": "sw-8",
+          "platform": "ozon",
+          "name": "Хоругвино (Москва)",
+          "inSale": 120,
+          "inTransit": 0,
+          "inAcceptance": 0,
+          "dailySales": 4.1
+        },
+        {
+          "id": "sw-9",
+          "platform": "wb",
+          "name": "Коледино (Москва)",
+          "inSale": 95,
+          "inTransit": 40,
+          "inAcceptance": 0,
+          "dailySales": 4.5
+        },
+        {
+          "id": "sw-10",
+          "platform": "wb",
+          "name": "Екатеринбург",
+          "inSale": 22,
+          "inTransit": 0,
+          "inAcceptance": 0,
+          "dailySales": 3.2
+        }
+      ]
+    },
+    {
+      "id": "sheet-4",
+      "name": "Настольная LED-лампа складная с беспроводной зарядкой",
+      "barcode": "4680123450042",
+      "ozonSku": "OZ-LAMP-QI",
+      "wbSku": "",
+      "ffStock": 90,
+      "warehouses": [
+        {
+          "id": "sw-11",
+          "platform": "ozon",
+          "name": "Хоругвино (Москва)",
+          "inSale": 64,
+          "inTransit": 0,
+          "inAcceptance": 25,
+          "dailySales": 2.8
+        },
+        {
+          "id": "sw-12",
+          "platform": "ozon",
+          "name": "Екатеринбург РФЦ",
+          "inSale": 14,
+          "inTransit": 0,
+          "inAcceptance": 0,
+          "dailySales": 1.9
+        }
+      ]
+    },
+    {
+      "id": "sheet-5",
+      "name": "Ручной отпариватель дорожный 1500 Вт",
+      "barcode": "4680123450059",
+      "ozonSku": "OZ-STM-1500",
+      "wbSku": "WB-18492150",
+      "ffStock": 25,
+      "warehouses": [
+        {
+          "id": "sw-13",
+          "platform": "ozon",
+          "name": "Санкт-Петербург РФЦ",
+          "inSale": 16,
+          "inTransit": 0,
+          "inAcceptance": 12,
+          "dailySales": 3.6
+        },
+        {
+          "id": "sw-14",
+          "platform": "wb",
+          "name": "Краснодар",
+          "inSale": 18,
+          "inTransit": 0,
+          "inAcceptance": 0,
+          "dailySales": 3.0
+        }
+      ]
+    },
+    {
+      "id": "sheet-6",
+      "name": "Кухонные электронные весы до 10 кг (нержавеющая сталь)",
+      "barcode": "4680123450066",
+      "ozonSku": "OZ-SCL-10KG",
+      "wbSku": "WB-18492203",
+      "ffStock": 240,
+      "warehouses": [
+        {
+          "id": "sw-15",
+          "platform": "ozon",
+          "name": "Хоругвино (Москва)",
+          "inSale": 110,
+          "inTransit": 0,
+          "inAcceptance": 0,
+          "dailySales": 3.0
+        },
+        {
+          "id": "sw-16",
+          "platform": "wb",
+          "name": "Коледино (Москва)",
+          "inSale": 140,
+          "inTransit": 0,
+          "inAcceptance": 0,
+          "dailySales": 3.5
+        }
+      ]
+    }
+  ]
+}

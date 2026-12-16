@@ -252,6 +252,17 @@ label.file-btn:focus-within {
   box-shadow: 0 10px 25px rgba(17, 24, 39, 0.22);
 }
 
+.sync-banner {
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background: var(--status-warn-bg);
+  border: 1px solid var(--status-warn-border);
+  color: var(--status-warn);
+  font-size: 14px;
+  font-weight: 500;
+}
+
 /* KPI Grid */
 .kpi-grid {
   display: grid;
