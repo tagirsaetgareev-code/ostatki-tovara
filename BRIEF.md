@@ -81,3 +81,7 @@
 ## 7. Ссылки на публикацию
 - **Живое приложение (GitHub Pages):** https://tagirsaetgareev-code.github.io/ostatki-tovara/
 - **Репозиторий на GitHub:** https://github.com/tagirsaetgareev-code/ostatki-tovara
+
+## 8. Правило обновлений PWA (Service Worker)
+- В файле `sw.js` в верхней строке указан номер версии кэша (`CACHE_VERSION = 'ostatki-tovara-v1'`).
+- **При каждой выкладке новой версии на GitHub обязательно повышай этот номер** (`v2`, `v3` и т.д.), иначе телефон будет продолжать открывать старую сохранённую версию из кэша.

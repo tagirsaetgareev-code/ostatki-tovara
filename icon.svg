@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#194270"/>
+      <stop offset="100%" stop-color="#0F2948"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- Внутренняя сетка 2x2: складские блоки (Общий, Ozon, WB, ФФ) -->
+  <rect x="104" y="104" width="136" height="136" rx="28" fill="#FFFFFF"/>
+  <rect x="272" y="104" width="136" height="136" rx="28" fill="#60A5FA"/>
+  <rect x="104" y="272" width="136" height="136" rx="28" fill="#D8B4FE"/>
+  <rect x="272" y="272" width="136" height="136" rx="28" fill="#34D399"/>
+</svg>
