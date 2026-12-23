@@ -18,7 +18,36 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="app-shell">
+  <!-- Экран входа (Supabase Auth) -->
+  <section id="authScreen" class="auth-screen">
+    <div class="auth-card">
+      <div class="auth-head">
+        <div class="brand-mark" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div>
+          <h1 class="auth-title">Остатки товара</h1>
+          <p class="auth-sub">Закрытый рабочий дашборд</p>
+        </div>
+      </div>
+
+      <form id="loginForm" class="auth-form">
+        <label class="form-field">
+          <span>Почта (email)</span>
+          <input type="email" id="loginEmail" required autocomplete="email" placeholder="name@example.com">
+        </label>
+        <label class="form-field">
+          <span>Пароль</span>
+          <input type="password" id="loginPassword" required autocomplete="current-password" placeholder="••••••••">
+        </label>
+        <div id="loginError" class="auth-error" hidden></div>
+        <button type="submit" class="btn btn-primary auth-submit" id="btnLoginSubmit">Войти</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Основное приложение (видно только после входа) -->
+  <div class="app-shell" id="appShell" hidden>
     <!-- Шапка -->
     <header class="topbar">
       <div class="topbar-brand">
@@ -29,19 +58,16 @@
           <h1 class="brand-title">Остатки товара</h1>
           <p class="brand-meta">
             <span>Обновлено: <strong id="lastUpdatedText">—</strong></span>
-            <span class="demo-pill" id="dataSourceBadge">Тестовые данные</span>
+            <span class="demo-pill" id="dataSourceBadge">Supabase</span>
           </p>
         </div>
       </div>
 
       <div class="topbar-actions">
-        <button type="button" class="btn btn-primary" id="btnAddProduct">+ Добавить товар</button>
-        <button type="button" class="btn btn-secondary" id="btnSettings">Настройки расчёта</button>
+        <button type="button" class="btn btn-secondary" id="btnRefreshData">Обновить</button>
+        <button type="button" class="btn btn-secondary" id="btnSettings">Настройки</button>
         <button type="button" class="btn btn-ghost" id="btnExportJson">Скачать копию</button>
-        <label class="btn btn-ghost file-btn" for="inputImportJson">
-          Загрузить копию
-          <input type="file" id="inputImportJson" accept=".json,application/json" hidden>
-        </label>
+        <button type="button" class="btn btn-ghost" id="btnLogout">Выйти</button>
       </div>
     </header>
 
@@ -49,97 +75,65 @@
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
     <div id="syncBanner" class="sync-banner" role="status" aria-live="polite" hidden></div>
 
-    <!-- Основной контент -->
+    <!-- Вкладки разделов -->
+    <nav class="main-tabs" aria-label="Разделы дашборда">
+      <button type="button" class="main-tab active" data-main-tab="stocks">Артикулы и догрузка</button>
+      <button type="button" class="main-tab" data-main-tab="defects">Браки / ПВЗ <span class="tab-count" id="tabDefectsCount">0</span></button>
+    </nav>
+
+    <!-- Раздел 1: Артикулы и догрузка -->
     <main class="main-content" id="dashboardContent">
-      <!-- 8 карточек-итогов -->
-      <section class="kpi-grid" aria-label="Сводка по всему обороту">
+      <!-- 7 карточек-итогов (физический оборот + план заявок) -->
+      <section class="kpi-grid kpi-grid-ozon" aria-label="Сводка по всему обороту Ozon">
         <article class="kpi-card kpi-total">
-          <div class="kpi-label">Всего в обороте</div>
+          <div class="kpi-label">Всего на Ozon</div>
           <div class="kpi-value" id="kpiTotal">0</div>
-          <div class="kpi-sub" id="kpiTotalSub">0 товаров</div>
+          <div class="kpi-sub" id="kpiTotalSub">0 артикулов</div>
         </article>
         <article class="kpi-card kpi-ozon">
-          <div class="kpi-label">На складах Ozon</div>
+          <div class="kpi-label">В продаже</div>
           <div class="kpi-value" id="kpiOzon">0</div>
-          <div class="kpi-sub">в продаже сейчас</div>
-        </article>
-        <article class="kpi-card kpi-wb">
-          <div class="kpi-label">На складах WB</div>
-          <div class="kpi-value" id="kpiWb">0</div>
-          <div class="kpi-sub">в продаже сейчас</div>
+          <div class="kpi-sub">доступно покупателям</div>
         </article>
         <article class="kpi-card kpi-transit">
-          <div class="kpi-label">В пути (поставки)</div>
+          <div class="kpi-label">В пути на склад</div>
           <div class="kpi-value" id="kpiTransit">0</div>
-          <div class="kpi-sub">едет на склады МП</div>
+          <div class="kpi-sub">едет в поставках</div>
         </article>
         <article class="kpi-card kpi-acceptance">
           <div class="kpi-label">В приёмке</div>
           <div class="kpi-value" id="kpiAcceptance">0</div>
-          <div class="kpi-sub">не село на остаток</div>
+          <div class="kpi-sub">приёмка на складе</div>
         </article>
         <article class="kpi-card kpi-to-client">
-          <div class="kpi-label">В пути до клиента</div>
+          <div class="kpi-label">До клиента</div>
           <div class="kpi-value" id="kpiToClient">0</div>
-          <div class="kpi-sub">едет / на ПВЗ (не в продаже)</div>
+          <div class="kpi-sub">едет / на ПВЗ</div>
         </article>
         <article class="kpi-card kpi-from-client">
           <div class="kpi-label">От клиента</div>
           <div class="kpi-value" id="kpiFromClient">0</div>
-          <div class="kpi-sub">возвраты (не в продаже)</div>
+          <div class="kpi-sub">возвраты в пути</div>
         </article>
-        <article class="kpi-card kpi-ff">
-          <div class="kpi-label">На складе ФФ</div>
-          <div class="kpi-value" id="kpiFf">0</div>
-          <div class="kpi-sub">общий свободный запас</div>
+        <article class="kpi-card kpi-planned">
+          <div class="kpi-label">Созданы заявки</div>
+          <div class="kpi-value" id="kpiPlanned">0</div>
+          <div class="kpi-sub" id="kpiPlannedSub">план (не в остатке)</div>
         </article>
       </section>
 
-      <!-- Пустое состояние -->
-      <section class="empty-state" id="emptyState" hidden>
-        <div class="empty-state-inner">
-          <h2>Товаров пока нет</h2>
-          <p>
-            Чтобы проверить, как работает учёт остатков и расчёт догрузки на склады Ozon и WB,
-            загрузите готовый тестовый набор из 6 товаров, добавьте свой товар вручную или восстановите сохранённую копию.
-          </p>
-          <div class="empty-state-actions">
-            <button type="button" class="btn btn-primary" id="btnLoadDemoEmpty">Загрузить тестовые товары (6 примеров)</button>
-            <button type="button" class="btn btn-secondary" id="btnAddProductEmpty">+ Добавить товар вручную</button>
-            <button type="button" class="btn btn-ghost" id="btnImportEmpty">Загрузить копию JSON</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- Блок выводов: куда и сколько догрузить -->
-      <section class="panel dispatch-panel" id="dispatchSection">
-        <div class="panel-header">
-          <div>
-            <h2>Куда и сколько догрузить</h2>
-            <p class="panel-subtitle" id="dispatchRuleSummary">
-              Показываем склады с запасом меньше 14 дней — считаем догрузку до 30 дней продаж
-            </p>
-          </div>
-          <div class="segmented" role="group" aria-label="Фильтр по площадке">
-            <button type="button" class="seg-btn active" data-dispatch-platform="all">Все</button>
-            <button type="button" class="seg-btn" data-dispatch-platform="ozon">Ozon</button>
-            <button type="button" class="seg-btn" data-dispatch-platform="wb">WB</button>
-          </div>
-        </div>
-
-        <div id="dispatchList" class="dispatch-list"></div>
-      </section>
-
-      <!-- Список товаров -->
-      <section class="panel products-panel" id="productsSection">
+      <!-- Фильтры и поиск -->
+      <section class="panel articles-shell">
         <div class="panel-header products-header">
           <div>
-            <h2>Товары в обороте</h2>
-            <p class="panel-subtitle">Один товар объединяет артикулы Ozon и WB и общий остаток на складе ФФ</p>
+            <h2>Артикулы и догрузка по кластерам</h2>
+            <p class="panel-subtitle" id="dispatchRuleSummary">
+              Догруз считается по каждому кластеру на 10 дней остатка: средние заказы в день × 10 − остаток в продаже
+            </p>
           </div>
           <label class="toggle-only-replenish">
             <input type="checkbox" id="toggleOnlyReplenish">
-            <span>Только к догрузке</span>
+            <span>Только с догрузом</span>
           </label>
         </div>
 
@@ -149,157 +143,95 @@
               type="search"
               id="searchInput"
               class="search-input"
-              placeholder="Поиск по названию, баркоду или артикулу Ozon / WB..."
+              placeholder="Поиск по артикулу, баркоду или кластеру..."
               autocomplete="off"
             >
           </div>
           <div class="status-pills" role="group" aria-label="Фильтр по статусу">
             <button type="button" class="pill-btn active" data-status-filter="all">Все</button>
-            <button type="button" class="pill-btn" data-status-filter="urgent">Срочно догрузить</button>
-            <button type="button" class="pill-btn" data-status-filter="low-ff">Мало на ФФ</button>
+            <button type="button" class="pill-btn" data-status-filter="urgent">Нужен догруз</button>
             <button type="button" class="pill-btn" data-status-filter="ok">В норме</button>
           </div>
         </div>
 
-        <!-- Таблица для ПК -->
-        <div class="table-wrap" id="productsTableWrap">
-          <table class="products-table">
-            <thead>
-              <tr>
-                <th>Товар / баркод и артикулы</th>
-                <th class="num">Ozon (прод / путь / приём)</th>
-                <th class="num">WB (прод / путь / приём)</th>
-                <th class="num">К / от клиента</th>
-                <th class="num">Склад ФФ</th>
-                <th class="num">Продаж / день</th>
-                <th class="num">Мин. запас</th>
-                <th>Рекомендация</th>
-              </tr>
-            </thead>
-            <tbody id="productsTableBody"></tbody>
-          </table>
-        </div>
-
-        <!-- Карточки для телефона -->
-        <div class="mobile-cards" id="productsMobileCards"></div>
+        <!-- Поартикульные карточки -->
+        <div id="articlesList" class="articles-list"></div>
 
         <div class="no-results" id="noSearchResults" hidden>
           По этому фильтру ничего не найдено. Попробуйте очистить поиск или выбрать «Все».
         </div>
       </section>
     </main>
-  </div>
 
-  <!-- Модальное окно: Карточка товара (детализация по складам) -->
-  <div class="modal-backdrop" id="detailModal" hidden>
-    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="detailModalTitle">
-      <div class="modal-header">
-        <div>
-          <h2 id="detailModalTitle">Карточка товара</h2>
-          <p class="modal-subtitle" id="detailModalCodes"></p>
-        </div>
-        <button type="button" class="icon-close" data-close-modal="detailModal" aria-label="Закрыть">✕</button>
-      </div>
-      <div class="modal-body" id="detailModalBody"></div>
-      <div class="modal-footer modal-footer-split">
-        <div class="modal-footer-left">
-          <button type="button" class="btn btn-danger-ghost" id="btnDeleteProduct">Удалить товар</button>
-          <span class="delete-confirm" id="deleteConfirmBox" hidden>
-            Точно удалить?
-            <button type="button" class="btn btn-danger btn-sm" id="btnConfirmDelete">Да, удалить</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="btnCancelDelete">Отмена</button>
-          </span>
-        </div>
-        <div class="modal-footer-right">
-          <button type="button" class="btn btn-secondary" id="btnEditProduct">Редактировать</button>
-          <button type="button" class="btn btn-primary" data-close-modal="detailModal">Закрыть</button>
-        </div>
-      </div>
-    </div>
-  </div>
+    <!-- Раздел 2: Браки / ПВЗ -->
+    <section class="main-content" id="defectsContent" hidden>
+      <section class="kpi-grid defects-kpi-grid" aria-label="Сводка по бракам и ПВЗ">
+        <article class="kpi-card kpi-transit">
+          <div class="kpi-label">Едет на ПВЗ</div>
+          <div class="kpi-value" id="defMoving">0</div>
+          <div class="kpi-sub">ожидает отправки + в пути</div>
+        </article>
+        <article class="kpi-card kpi-acceptance">
+          <div class="kpi-label">Лежит на ПВЗ — забрать</div>
+          <div class="kpi-value" id="defReady">0</div>
+          <div class="kpi-sub">готово к выдаче ФФ</div>
+        </article>
+        <article class="kpi-card kpi-ff">
+          <div class="kpi-label">Забрали с ПВЗ</div>
+          <div class="kpi-value" id="defPicked">0</div>
+          <div class="kpi-sub" id="defSinceSub">накопительно за всё время</div>
+        </article>
+        <article class="kpi-card kpi-from-client">
+          <div class="kpi-label">Утилизировано / списано</div>
+          <div class="kpi-value" id="defUtilized">0</div>
+          <div class="kpi-sub" id="defTotalSub">всего: 0 шт</div>
+        </article>
+      </section>
 
-  <!-- Модальное окно: Добавить / Редактировать товар -->
-  <div class="modal-backdrop" id="editModal" hidden>
-    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
-      <div class="modal-header">
-        <h2 id="editModalTitle">Добавить товар</h2>
-        <button type="button" class="icon-close" data-close-modal="editModal" aria-label="Закрыть">✕</button>
-      </div>
-      <form id="productForm" class="modal-body">
-        <input type="hidden" id="fieldId">
-        <div class="form-grid">
-          <label class="form-field form-field-full">
-            <span>Название товара *</span>
-            <input type="text" id="fieldName" required placeholder="Например: Увлажнитель воздуха 4 л">
-          </label>
-          <label class="form-field">
-            <span>Общий баркод *</span>
-            <input type="text" id="fieldBarcode" required placeholder="4680123450011">
-          </label>
-          <label class="form-field">
-            <span>Общий остаток на складе ФФ (шт) *</span>
-            <input type="number" id="fieldFfStock" min="0" step="1" required value="0">
-          </label>
-          <label class="form-field">
-            <span>Артикул Ozon</span>
-            <input type="text" id="fieldOzonSku" placeholder="OZ-HUM-400">
-          </label>
-          <label class="form-field">
-            <span>Артикул WB</span>
-            <input type="text" id="fieldWbSku" placeholder="WB-18492011">
-          </label>
-        </div>
-
-        <div class="warehouses-editor">
-          <div class="warehouses-editor-head">
-            <h3>Склады Ozon и WB</h3>
-            <button type="button" class="btn btn-secondary btn-sm" id="btnAddWarehouseRow">+ Добавить склад</button>
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Учёт браков и вывозов с ПВЗ по артикулам</h2>
+            <p class="panel-subtitle">Накопительный учёт за всё время из базы Supabase</p>
           </div>
-          <div id="warehousesRows" class="warehouses-rows"></div>
         </div>
-
-        <div class="modal-footer">
-          <button type="button" class="btn btn-ghost" data-close-modal="editModal">Отмена</button>
-          <button type="submit" class="btn btn-primary" id="btnSaveProduct">Сохранить товар</button>
+        <div class="table-wrap" style="display:block">
+          <table class="products-table">
+            <thead>
+              <tr>
+                <th>Артикул</th>
+                <th>ПВЗ</th>
+                <th class="num">Едет на ПВЗ</th>
+                <th class="num">На ПВЗ (забрать)</th>
+                <th class="num">Забрали с ПВЗ</th>
+                <th class="num">Утилиз. / списано</th>
+                <th class="num">Всего</th>
+              </tr>
+            </thead>
+            <tbody id="defectsTableBody"></tbody>
+          </table>
         </div>
-      </form>
-    </div>
+      </section>
+    </section>
   </div>
 
   <!-- Модальное окно: Настройки расчёта -->
   <div class="modal-backdrop" id="settingsModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-header">
-        <h2 id="settingsModalTitle">Настройки расчёта</h2>
+        <h2 id="settingsModalTitle">Настройки расчёта догруза</h2>
         <button type="button" class="icon-close" data-close-modal="settingsModal" aria-label="Закрыть">✕</button>
       </div>
       <form id="settingsForm" class="modal-body">
         <label class="form-field">
-          <span>Целевой запас на складах маркетплейсов (дней)</span>
-          <input type="number" id="settingTargetDays" min="7" max="120" step="1" required>
-          <small class="field-hint">До какого запаса дней считать рекомендуемую догрузку (по умолчанию 30).</small>
+          <span>Целевой запас в кластере (дней)</span>
+          <input type="number" id="settingTargetDays" min="3" max="90" step="1" required>
+          <small class="field-hint">На сколько дней продаж считать догруз по каждому кластеру (по умолчанию 10 дней).</small>
         </label>
-
-        <label class="form-field">
-          <span>Порог «Срочно догрузить» (дней)</span>
-          <input type="number" id="settingUrgentDays" min="1" max="60" step="1" required>
-          <small class="field-hint">Если на складе осталось меньше этого числа дней — склад попадёт в блок срочной догрузки (по умолчанию 14).</small>
-        </label>
-
-        <div class="settings-divider"></div>
-
-        <div class="settings-tools">
-          <div class="settings-tools-title">Управление данными</div>
-          <div class="settings-tools-buttons">
-            <button type="button" class="btn btn-secondary btn-sm" id="btnSyncFromFeed">Обновить из data.json</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btnRestoreDemo">Загрузить тестовые товары</button>
-            <button type="button" class="btn btn-danger-ghost btn-sm" id="btnClearAllData">Очистить все данные</button>
-          </div>
-        </div>
 
         <div class="modal-footer">
-          <button type="button" class="btn btn-ghost" id="btnResetSettings">Сбросить по умолчанию</button>
-          <button type="submit" class="btn btn-primary">Сохранить настройки</button>
+          <button type="button" class="btn btn-ghost" id="btnResetSettings">Сбросить (10 дней)</button>
+          <button type="submit" class="btn btn-primary">Сохранить</button>
         </div>
       </form>
     </div>

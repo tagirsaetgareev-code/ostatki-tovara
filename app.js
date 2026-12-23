@@ -1,109 +1,37 @@
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'ostatki_tovara_v1';
+  // Публичные настройки подключения к Supabase (безопасны в браузере при включённом RLS:
+  // без входа по почте и паролю база отдаёт 401 и 0 строк).
+  const SUPABASE_URL = 'https://fjwqnxftrcedbbjoxdov.supabase.co';
+  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_xaF-kHIlVw5YRvQ-O2lEGQ_vUMcg_i7';
+
+  const SESSION_KEY = 'ostatki_sb_session_v1';
+  const SETTINGS_KEY = 'ostatki_settings_v2';
+  const CACHE_KEY = 'ostatki_last_snapshot_v2';
 
   const DEFAULT_SETTINGS = {
-    targetDays: 30,
-    urgentDays: 14,
+    targetDays: 10,
   };
 
-  // Выдуманные тестовые товары для проверки дашборда и расчётов
-  const DEMO_PRODUCTS = [
-    {
-      id: 'demo-1',
-      name: 'Увлажнитель воздуха ультразвуковой 4 л (белый)',
-      barcode: '4680123450011',
-      ozonSku: 'OZ-HUM-400W',
-      wbSku: 'WB-18492011',
-      ffStock: 145,
-      warehouses: [
-        { id: 'w-101', platform: 'ozon', name: 'Хоругвино (Москва)', inSale: 28, inTransit: 0, inAcceptance: 15, toClient: 18, fromClient: 2, dailySales: 6.2 },
-        { id: 'w-102', platform: 'ozon', name: 'Санкт-Петербург РФЦ', inSale: 42, inTransit: 20, inAcceptance: 0, toClient: 9, fromClient: 1, dailySales: 3.0 },
-        { id: 'w-103', platform: 'wb', name: 'Коледино (Москва)', inSale: 34, inTransit: 0, inAcceptance: 0, toClient: 14, fromClient: 3, dailySales: 5.5 },
-        { id: 'w-104', platform: 'wb', name: 'Казань', inSale: 51, inTransit: 0, inAcceptance: 0, toClient: 6, fromClient: 0, dailySales: 2.1 },
-      ],
-    },
-    {
-      id: 'demo-2',
-      name: 'Повербанк 20 000 мАч с быстрой зарядкой 22.5 Вт',
-      barcode: '4680123450028',
-      ozonSku: 'OZ-PB-20K',
-      wbSku: 'WB-18492044',
-      ffStock: 60,
-      warehouses: [
-        { id: 'w-201', platform: 'ozon', name: 'Пушкино-2 (Москва)', inSale: 19, inTransit: 0, inAcceptance: 10, toClient: 15, fromClient: 1, dailySales: 5.0 },
-        { id: 'w-202', platform: 'ozon', name: 'Ростов-на-Дону', inSale: 12, inTransit: 0, inAcceptance: 0, toClient: 7, fromClient: 0, dailySales: 2.4 },
-        { id: 'w-203', platform: 'wb', name: 'Электросталь', inSale: 25, inTransit: 30, inAcceptance: 0, toClient: 21, fromClient: 4, dailySales: 6.8 },
-      ],
-    },
-    {
-      id: 'demo-3',
-      name: 'Сетевой фильтр с 4 розетками и USB-C (2 м)',
-      barcode: '4680123450035',
-      ozonSku: 'OZ-PWR-4USB',
-      wbSku: 'WB-18492089',
-      ffStock: 310,
-      warehouses: [
-        { id: 'w-301', platform: 'ozon', name: 'Хоругвино (Москва)', inSale: 120, inTransit: 0, inAcceptance: 0, toClient: 12, fromClient: 1, dailySales: 4.1 },
-        { id: 'w-302', platform: 'wb', name: 'Коледино (Москва)', inSale: 95, inTransit: 40, inAcceptance: 0, toClient: 13, fromClient: 2, dailySales: 4.5 },
-        { id: 'w-303', platform: 'wb', name: 'Екатеринбург', inSale: 22, inTransit: 0, inAcceptance: 0, toClient: 8, fromClient: 1, dailySales: 3.2 },
-      ],
-    },
-    {
-      id: 'demo-4',
-      name: 'Настольная LED-лампа складная с беспроводной зарядкой',
-      barcode: '4680123450042',
-      ozonSku: 'OZ-LAMP-QI',
-      wbSku: '',
-      ffStock: 90,
-      warehouses: [
-        { id: 'w-401', platform: 'ozon', name: 'Хоругвино (Москва)', inSale: 64, inTransit: 0, inAcceptance: 25, toClient: 9, fromClient: 1, dailySales: 2.8 },
-        { id: 'w-402', platform: 'ozon', name: 'Екатеринбург РФЦ', inSale: 14, inTransit: 0, inAcceptance: 0, toClient: 5, fromClient: 0, dailySales: 1.9 },
-      ],
-    },
-    {
-      id: 'demo-5',
-      name: 'Ручной отпариватель дорожный 1500 Вт',
-      barcode: '4680123450059',
-      ozonSku: 'OZ-STM-1500',
-      wbSku: 'WB-18492150',
-      ffStock: 25,
-      warehouses: [
-        { id: 'w-501', platform: 'ozon', name: 'Санкт-Петербург РФЦ', inSale: 16, inTransit: 0, inAcceptance: 12, toClient: 11, fromClient: 2, dailySales: 3.6 },
-        { id: 'w-502', platform: 'wb', name: 'Краснодар', inSale: 18, inTransit: 0, inAcceptance: 0, toClient: 10, fromClient: 2, dailySales: 3.0 },
-      ],
-    },
-    {
-      id: 'demo-6',
-      name: 'Кухонные электронные весы до 10 кг (нержавеющая сталь)',
-      barcode: '4680123450066',
-      ozonSku: 'OZ-SCL-10KG',
-      wbSku: 'WB-18492203',
-      ffStock: 240,
-      warehouses: [
-        { id: 'w-601', platform: 'ozon', name: 'Хоругвино (Москва)', inSale: 110, inTransit: 0, inAcceptance: 0, toClient: 8, fromClient: 1, dailySales: 3.0 },
-        { id: 'w-602', platform: 'wb', name: 'Коледино (Москва)', inSale: 140, inTransit: 0, inAcceptance: 0, toClient: 11, fromClient: 1, dailySales: 3.5 },
-      ],
-    },
-  ];
-
   const state = {
+    session: null,
     products: [],
+    plannedSummary: { totalQty: 0, ordersCount: 0, clustersCount: 0 },
+    defectsSummary: { movingToPvz: 0, readyAtPvz: 0, pickedUp: 0, utilized: 0, totalAll: 0, sinceDate: '' },
+    defects: [],
     settings: { ...DEFAULT_SETTINGS },
     updatedAt: null,
-    isDemo: true,
-    sourceLabel: 'Тестовые данные',
+    sourceLabel: 'Supabase · Ozon',
     ui: {
-      dispatchPlatform: 'all',
+      activeTab: 'stocks',
       statusFilter: 'all',
       onlyReplenish: false,
       search: '',
-      activeDetailId: null,
+      expandedArticles: {},
     },
   };
 
-  // DOM helpers
   const $ = (id) => document.getElementById(id);
 
   function escapeHtml(str) {
@@ -120,8 +48,7 @@
   }
 
   function formatDecimal(num) {
-    const val = Number(num) || 0;
-    return val.toLocaleString('ru-RU', { maximumFractionDigits: 1 });
+    return (Number(num) || 0).toLocaleString('ru-RU', { maximumFractionDigits: 1 });
   }
 
   function formatDateTime(iso) {
@@ -137,264 +64,6 @@
     });
   }
 
-  function uid(prefix = 'id') {
-    return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-  }
-
-  let toastTimer = null;
-  function showToast(message) {
-    const el = $('toast');
-    el.textContent = message;
-    el.hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      el.hidden = true;
-    }, 3200);
-  }
-
-  // Persistence
-  function saveState() {
-    const payload = {
-      version: 1,
-      updatedAt: state.updatedAt,
-      isDemo: state.isDemo,
-      sourceLabel: state.sourceLabel,
-      settings: state.settings,
-      products: state.products,
-    };
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    } catch (err) {
-      showToast('Не удалось сохранить в браузер: проверьте свободное место');
-    }
-  }
-
-  function loadState() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.products)) {
-          state.products = parsed.products.map(normalizeProduct);
-          state.settings = {
-            targetDays: clampInt(parsed.settings?.targetDays, 7, 120, DEFAULT_SETTINGS.targetDays),
-            urgentDays: clampInt(parsed.settings?.urgentDays, 1, 60, DEFAULT_SETTINGS.urgentDays),
-          };
-          state.updatedAt = parsed.updatedAt || new Date().toISOString();
-          state.isDemo = Boolean(parsed.isDemo);
-          state.sourceLabel = parsed.sourceLabel || (state.isDemo ? 'Тестовые данные' : 'Ваши данные (в браузере)');
-          return;
-        }
-      }
-    } catch (_) {
-      // ignore corrupted storage and fall back to demo
-    }
-
-    // Первый запуск: загружаем выдуманный тестовый набор
-    state.products = DEMO_PRODUCTS.map((p) => normalizeProduct(JSON.parse(JSON.stringify(p))));
-    state.settings = { ...DEFAULT_SETTINGS };
-    state.updatedAt = new Date().toISOString();
-    state.isDemo = true;
-    state.sourceLabel = 'Тестовые данные';
-    saveState();
-  }
-
-  async function syncFromFeed(force = false) {
-    const banner = $('syncBanner');
-    try {
-      const res = await fetch('./data.json', { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const feed = await res.json();
-      if (!feed || !Array.isArray(feed.products) || feed.products.length === 0) {
-        throw new Error('Пустой data.json');
-      }
-
-      if (banner) banner.hidden = true;
-
-      // Обновляем автоматически, если не было ручных правок в браузере, или если пользователь нажал «Обновить из data.json»
-      if (force || state.isDemo) {
-        state.products = feed.products.map(normalizeProduct);
-        state.updatedAt = feed.updatedAt || new Date().toISOString();
-        state.isDemo = true;
-        state.sourceLabel = feed.source || 'Google Таблица (автообновление)';
-        saveState();
-        render();
-        if (force) showToast('Данные обновлены из Google Таблицы');
-      }
-    } catch (_) {
-      if (banner) {
-        banner.textContent = 'Не удалось загрузить свежий data.json — показываем сохранённые в браузере данные.';
-        banner.hidden = false;
-      }
-      if (force) showToast('Не удалось загрузить data.json — оставили текущие данные');
-    }
-  }
-
-  function clampInt(val, min, max, fallback) {
-    const n = Number(val);
-    if (!Number.isFinite(n)) return fallback;
-    return Math.min(max, Math.max(min, Math.round(n)));
-  }
-
-  function normalizeWarehouse(w) {
-    return {
-      id: String(w.id || uid('w')),
-      platform: w.platform === 'wb' ? 'wb' : 'ozon',
-      name: String(w.name || 'Склад').trim(),
-      inSale: Math.max(0, Math.round(Number(w.inSale) || 0)),
-      inTransit: Math.max(0, Math.round(Number(w.inTransit) || 0)),
-      inAcceptance: Math.max(0, Math.round(Number(w.inAcceptance) || 0)),
-      toClient: Math.max(0, Math.round(Number(w.toClient) || 0)),
-      fromClient: Math.max(0, Math.round(Number(w.fromClient) || 0)),
-      dailySales: Math.max(0, Number(w.dailySales) || 0),
-    };
-  }
-
-  function normalizeProduct(p) {
-    return {
-      id: String(p.id || uid('prod')),
-      name: String(p.name || 'Без названия').trim(),
-      barcode: String(p.barcode || '').trim(),
-      ozonSku: String(p.ozonSku || '').trim(),
-      wbSku: String(p.wbSku || '').trim(),
-      ffStock: Math.max(0, Math.round(Number(p.ffStock) || 0)),
-      warehouses: Array.isArray(p.warehouses) ? p.warehouses.map(normalizeWarehouse) : [],
-    };
-  }
-
-  // Analytics & calculations
-  function analyzeWarehouse(w) {
-    const effective = w.inSale + w.inTransit + w.inAcceptance;
-    const daysLeft = w.dailySales > 0 ? Math.floor(effective / w.dailySales) : null;
-    const targetQty = Math.ceil(w.dailySales * state.settings.targetDays);
-    const needToShip = w.dailySales > 0 ? Math.max(0, targetQty - effective) : 0;
-    const isUrgent = w.dailySales > 0 && daysLeft !== null && daysLeft < state.settings.urgentDays && needToShip > 0;
-    return {
-      ...w,
-      effective,
-      daysLeft,
-      targetQty,
-      needToShip,
-      isUrgent,
-    };
-  }
-
-  function analyzeProduct(product) {
-    const warehouses = product.warehouses.map(analyzeWarehouse);
-    let ozonInSale = 0, ozonInTransit = 0, ozonInAcceptance = 0, ozonSales = 0;
-    let wbInSale = 0, wbInTransit = 0, wbInAcceptance = 0, wbSales = 0;
-    let totalToClient = 0, totalFromClient = 0;
-
-    for (const w of warehouses) {
-      totalToClient += w.toClient;
-      totalFromClient += w.fromClient;
-      if (w.platform === 'ozon') {
-        ozonInSale += w.inSale;
-        ozonInTransit += w.inTransit;
-        ozonInAcceptance += w.inAcceptance;
-        ozonSales += w.dailySales;
-      } else {
-        wbInSale += w.inSale;
-        wbInTransit += w.inTransit;
-        wbInAcceptance += w.inAcceptance;
-        wbSales += w.dailySales;
-      }
-    }
-
-    const totalTransit = ozonInTransit + wbInTransit;
-    const totalAcceptance = ozonInAcceptance + wbInAcceptance;
-    const totalInTurnover =
-      ozonInSale + wbInSale + totalTransit + totalAcceptance + totalToClient + totalFromClient + product.ffStock;
-
-    const urgentWarehouses = warehouses
-      .filter((w) => w.isUrgent)
-      .sort((a, b) => (a.daysLeft ?? 999) - (b.daysLeft ?? 999));
-
-    const totalUrgentNeed = urgentWarehouses.reduce((sum, w) => sum + w.needToShip, 0);
-    const ffShortage = Math.max(0, totalUrgentNeed - product.ffStock);
-
-    const salesWarehouses = warehouses.filter((w) => w.daysLeft !== null);
-    const minDaysLeft = salesWarehouses.length
-      ? Math.min(...salesWarehouses.map((w) => w.daysLeft))
-      : null;
-
-    let status = 'ok';
-    if (urgentWarehouses.length > 0) {
-      status = ffShortage > 0 ? 'low-ff' : 'urgent';
-    } else if (product.ffStock === 0 && (ozonSales + wbSales) > 0) {
-      status = 'low-ff';
-    }
-
-    return {
-      product,
-      warehouses,
-      ozonInSale,
-      ozonInTransit,
-      ozonInAcceptance,
-      ozonSales,
-      wbInSale,
-      wbInTransit,
-      wbInAcceptance,
-      wbSales,
-      totalTransit,
-      totalAcceptance,
-      totalToClient,
-      totalFromClient,
-      totalInTurnover,
-      urgentWarehouses,
-      totalUrgentNeed,
-      ffShortage,
-      minDaysLeft,
-      status,
-    };
-  }
-
-  // Rendering
-  function render() {
-    $('lastUpdatedText').textContent = formatDateTime(state.updatedAt);
-    const badge = $('dataSourceBadge');
-    badge.textContent = state.sourceLabel || (state.isDemo ? 'Тестовые данные' : 'Ваши данные (в браузере)');
-
-    $('dispatchRuleSummary').textContent =
-      `Показываем склады с запасом меньше ${state.settings.urgentDays} дней — считаем догрузку до ${state.settings.targetDays} дней продаж`;
-
-    const analyzed = state.products.map(analyzeProduct);
-
-    // 8 KPI totals
-    let sumOzon = 0, sumWb = 0, sumTransit = 0, sumAcceptance = 0;
-    let sumToClient = 0, sumFromClient = 0, sumFf = 0, sumTotal = 0;
-    for (const a of analyzed) {
-      sumOzon += a.ozonInSale;
-      sumWb += a.wbInSale;
-      sumTransit += a.totalTransit;
-      sumAcceptance += a.totalAcceptance;
-      sumToClient += a.totalToClient;
-      sumFromClient += a.totalFromClient;
-      sumFf += a.product.ffStock;
-      sumTotal += a.totalInTurnover;
-    }
-
-    $('kpiTotal').textContent = formatInt(sumTotal);
-    $('kpiTotalSub').textContent = `${analyzed.length} ${pluralize(analyzed.length, 'товар', 'товара', 'товаров')}`;
-    $('kpiOzon').textContent = formatInt(sumOzon);
-    $('kpiWb').textContent = formatInt(sumWb);
-    $('kpiTransit').textContent = formatInt(sumTransit);
-    $('kpiAcceptance').textContent = formatInt(sumAcceptance);
-    $('kpiToClient').textContent = formatInt(sumToClient);
-    $('kpiFromClient').textContent = formatInt(sumFromClient);
-    $('kpiFf').textContent = formatInt(sumFf);
-
-    const isEmpty = analyzed.length === 0;
-    $('emptyState').hidden = !isEmpty;
-    $('dispatchSection').hidden = isEmpty;
-    $('productsSection').hidden = isEmpty;
-
-    if (isEmpty) return;
-
-    renderDispatch(analyzed);
-    renderProducts(analyzed);
-  }
-
   function pluralize(n, one, few, many) {
     const abs = Math.abs(n) % 100;
     const last = abs % 10;
@@ -404,75 +73,515 @@
     return many;
   }
 
-  function renderDispatch(analyzed) {
-    const container = $('dispatchList');
-    const platform = state.ui.dispatchPlatform;
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = $('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.hidden = true; }, 3200);
+  }
 
-    const tasks = [];
-    for (const a of analyzed) {
-      for (const w of a.urgentWarehouses) {
-        if (platform !== 'all' && w.platform !== platform) continue;
-        tasks.push({
-          productId: a.product.id,
-          productName: a.product.name,
-          sku: w.platform === 'ozon' ? a.product.ozonSku : a.product.wbSku,
-          ffStock: a.product.ffStock,
-          totalProductNeed: a.totalUrgentNeed,
-          ffShortage: a.ffShortage,
-          warehouse: w,
+  function clampInt(val, min, max, fallback) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, Math.round(n)));
+  }
+
+  // Settings & session storage
+  function loadSettings() {
+    try {
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.targetDays) {
+          state.settings.targetDays = clampInt(parsed.targetDays, 3, 90, DEFAULT_SETTINGS.targetDays);
+        }
+      }
+    } catch (_) {}
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
+    } catch (_) {}
+  }
+
+  function loadSession() {
+    try {
+      const raw = localStorage.getItem(SESSION_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function saveSession(session) {
+    state.session = session;
+    try {
+      if (session) {
+        localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+      } else {
+        localStorage.removeItem(SESSION_KEY);
+        localStorage.removeItem(CACHE_KEY);
+      }
+    } catch (_) {}
+  }
+
+  function saveCachedData() {
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({
+        updatedAt: state.updatedAt,
+        sourceLabel: state.sourceLabel,
+        plannedSummary: state.plannedSummary,
+        products: state.products,
+        defectsSummary: state.defectsSummary,
+        defects: state.defects,
+      }));
+    } catch (_) {}
+  }
+
+  function loadCachedData() {
+    try {
+      const raw = localStorage.getItem(CACHE_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      state.updatedAt = parsed.updatedAt || null;
+      state.sourceLabel = parsed.sourceLabel || 'Кэш браузера';
+      state.plannedSummary = parsed.plannedSummary || state.plannedSummary;
+      state.products = Array.isArray(parsed.products) ? parsed.products : [];
+      state.defectsSummary = parsed.defectsSummary || state.defectsSummary;
+      state.defects = Array.isArray(parsed.defects) ? parsed.defects : [];
+      return state.products.length > 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // Supabase Auth API
+  async function sbSignIn(email, password) {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_PUBLISHABLE_KEY,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ email, password }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.access_token) {
+      throw new Error(data.error_description || data.msg || 'Неверная почта или пароль');
+    }
+    const session = {
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+      expires_at: Date.now() + (Number(data.expires_in) || 3600) * 1000 - 60000,
+      email: data.user?.email || email,
+    };
+    saveSession(session);
+    return session;
+  }
+
+  async function sbRefreshSession() {
+    if (!state.session?.refresh_token) return null;
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_PUBLISHABLE_KEY,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ refresh_token: state.session.refresh_token }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.access_token) {
+      saveSession(null);
+      return null;
+    }
+    const session = {
+      access_token: data.access_token,
+      refresh_token: data.refresh_token || state.session.refresh_token,
+      expires_at: Date.now() + (Number(data.expires_in) || 3600) * 1000 - 60000,
+      email: data.user?.email || state.session.email,
+    };
+    saveSession(session);
+    return session;
+  }
+
+  async function getValidAccessToken() {
+    if (!state.session) return null;
+    if (Date.now() < (state.session.expires_at || 0)) {
+      return state.session.access_token;
+    }
+    const refreshed = await sbRefreshSession();
+    return refreshed ? refreshed.access_token : null;
+  }
+
+  async function sbSelect(table, query) {
+    const token = await getValidAccessToken();
+    if (!token) throw new Error('AUTH_REQUIRED');
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${query}`, {
+      headers: {
+        apikey: SUPABASE_PUBLISHABLE_KEY,
+        Authorization: `Bearer ${token}`,
+      },
+      cache: 'no-store',
+    });
+    if (res.status === 401 || res.status === 403) {
+      const refreshed = await sbRefreshSession();
+      if (!refreshed) throw new Error('AUTH_REQUIRED');
+      const retry = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${query}`, {
+        headers: {
+          apikey: SUPABASE_PUBLISHABLE_KEY,
+          Authorization: `Bearer ${refreshed.access_token}`,
+        },
+        cache: 'no-store',
+      });
+      if (!retry.ok) throw new Error(`HTTP ${retry.status}`);
+      return retry.json();
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  function aggregateDefects(rows) {
+    const byOffer = {};
+    const totals = { movingToPvz: 0, readyAtPvz: 0, pickedUp: 0, utilized: 0 };
+    let earliest = '';
+
+    for (const r of rows) {
+      const offer = r.offer_id || r.sku || 'Без артикула';
+      const qty = Number(r.qty) || 1;
+      const dt = String(r.return_date || '').slice(0, 10);
+      if (dt && (!earliest || dt < earliest)) earliest = dt;
+
+      if (!byOffer[offer]) {
+        byOffer[offer] = {
+          offerId: offer,
+          sku: r.sku || '',
+          name: r.name || offer,
+          pvz: r.pvz || '',
+          movingToPvz: 0,
+          readyAtPvz: 0,
+          pickedUp: 0,
+          utilized: 0,
+        };
+      }
+      const rec = byOffer[offer];
+      if (r.pvz && !rec.pvz) rec.pvz = r.pvz;
+
+      if (r.status === 'MovingToSeller' || r.status === 'WaitingShipment') {
+        rec.movingToPvz += qty;
+        totals.movingToPvz += qty;
+      } else if (r.status === 'ArrivedAtReturnPlace') {
+        rec.readyAtPvz += qty;
+        totals.readyAtPvz += qty;
+      } else if (r.status === 'ReceivedBySeller') {
+        rec.pickedUp += qty;
+        totals.pickedUp += qty;
+      } else if (r.status === 'Utilized' || r.status === 'WriteOff') {
+        rec.utilized += qty;
+        totals.utilized += qty;
+      }
+    }
+
+    const list = Object.values(byOffer).sort(
+      (a, b) => (b.readyAtPvz * 100 + b.movingToPvz * 10 + b.pickedUp + b.utilized) -
+                (a.readyAtPvz * 100 + a.movingToPvz * 10 + a.pickedUp + a.utilized)
+    );
+
+    return {
+      summary: {
+        ...totals,
+        totalAll: totals.movingToPvz + totals.readyAtPvz + totals.pickedUp + totals.utilized,
+        sinceDate: earliest,
+      },
+      list,
+    };
+  }
+
+  async function loadFromSupabase(showFeedback = false) {
+    const banner = $('syncBanner');
+    try {
+      const [snapshots, defectRows] = await Promise.all([
+        sbSelect('app_snapshots', 'id=eq.ozon_main&select=updated_at,source,payload'),
+        sbSelect('ozon_defects', 'select=return_id,offer_id,sku,name,pvz,status,qty,return_date&limit=5000'),
+      ]);
+
+      const snap = Array.isArray(snapshots) ? snapshots[0] : null;
+      if (snap && snap.payload) {
+        const payload = snap.payload;
+        state.products = Array.isArray(payload.products) ? payload.products : [];
+        state.plannedSummary = payload.plannedSummary || { totalQty: 0, ordersCount: 0, clustersCount: 0 };
+        state.updatedAt = snap.updated_at || payload.updatedAt || new Date().toISOString();
+        state.sourceLabel = snap.source || 'Supabase · Ozon';
+      }
+
+      const agg = aggregateDefects(Array.isArray(defectRows) ? defectRows : []);
+      state.defectsSummary = agg.summary;
+      state.defects = agg.list;
+
+      saveCachedData();
+      if (banner) banner.hidden = true;
+      render();
+      if (showFeedback) showToast('Данные обновлены из базы');
+    } catch (err) {
+      if (String(err.message) === 'AUTH_REQUIRED') {
+        showAuthScreen();
+        return;
+      }
+      const hasCache = loadCachedData();
+      if (banner) {
+        banner.textContent = hasCache
+          ? 'Нет связи с сервером — показываем последнюю сохранённую копию.'
+          : 'Не удалось загрузить данные из Supabase. Проверьте интернет и нажмите «Обновить».';
+        banner.hidden = false;
+      }
+      render();
+    }
+  }
+
+  function showAuthScreen() {
+    $('authScreen').hidden = false;
+    $('appShell').hidden = true;
+  }
+
+  function showAppShell() {
+    $('authScreen').hidden = true;
+    $('appShell').hidden = false;
+  }
+
+  // Analytics per article
+  function analyzeArticle(product) {
+    const targetDays = state.settings.targetDays;
+    let inSale = 0, inTransit = 0, inAcceptance = 0, toClient = 0, fromClient = 0, totalAds = 0;
+
+    const clusterRows = [];
+    for (const w of product.warehouses || []) {
+      const isSupplyRow = String(w.id || '').startsWith('sup-') || String(w.name || '').startsWith('Поставки Ozon');
+      inSale += Number(w.inSale) || 0;
+      inTransit += Number(w.inTransit) || 0;
+      inAcceptance += Number(w.inAcceptance) || 0;
+      toClient += Number(w.toClient) || 0;
+      fromClient += Number(w.fromClient) || 0;
+
+      if (!isSupplyRow) {
+        const ads = Number(w.dailySales) || 0;
+        const sale = Number(w.inSale) || 0;
+        totalAds += ads;
+        const daysLeft = ads > 0 ? Math.floor(sale / ads) : null;
+        const targetQty = Math.ceil(ads * targetDays);
+        const needToShip = ads > 0 ? Math.max(0, targetQty - sale) : 0;
+
+        clusterRows.push({
+          name: w.name,
+          inSale: sale,
+          toClient: Number(w.toClient) || 0,
+          fromClient: Number(w.fromClient) || 0,
+          dailySales: ads,
+          daysLeft,
+          needToShip,
         });
       }
     }
 
-    tasks.sort((a, b) => (a.warehouse.daysLeft ?? 999) - (b.warehouse.daysLeft ?? 999));
+    clusterRows.sort((a, b) => b.needToShip - a.needToShip || b.dailySales - a.dailySales || b.inSale - a.inSale);
 
-    if (tasks.length === 0) {
-      container.innerHTML = `
-        <div class="dispatch-empty">
-          Срочных догрузок по выбранной площадке нет — на всех складах запас от ${state.settings.urgentDays} дней и выше.
-        </div>
-      `;
-      return;
+    const coveredClusters = clusterRows.filter((c) => c.inSale > 0).length;
+    const activeClusters = clusterRows.filter((c) => c.inSale > 0 || c.dailySales > 0).length;
+    const clustersNeedingShip = clusterRows.filter((c) => c.needToShip > 0);
+    const totalNeedToShip = clustersNeedingShip.reduce((s, c) => s + c.needToShip, 0);
+    const totalPhysical = inSale + inTransit + inAcceptance + toClient + fromClient;
+    const plannedQty = Number(product.plannedQty) || 0;
+
+    return {
+      product,
+      article: product.ozonSku || product.name,
+      inSale,
+      inTransit,
+      inAcceptance,
+      toClient,
+      fromClient,
+      totalPhysical,
+      plannedQty,
+      totalAds,
+      coveredClusters,
+      activeClusters,
+      clusterRows,
+      clustersNeedingShip,
+      totalNeedToShip,
+    };
+  }
+
+  function render() {
+    $('lastUpdatedText').textContent = formatDateTime(state.updatedAt);
+    $('dataSourceBadge').textContent = state.sourceLabel;
+    $('dispatchRuleSummary').textContent =
+      `Догруз считается по каждому кластеру на ${state.settings.targetDays} дней остатка: средние заказы в день × ${state.settings.targetDays} − остаток в продаже`;
+
+    const analyzed = state.products.map(analyzeArticle);
+
+    let sumSale = 0, sumTransit = 0, sumAccept = 0, sumToClient = 0, sumFromClient = 0, sumPhysical = 0;
+    for (const a of analyzed) {
+      sumSale += a.inSale;
+      sumTransit += a.inTransit;
+      sumAccept += a.inAcceptance;
+      sumToClient += a.toClient;
+      sumFromClient += a.fromClient;
+      sumPhysical += a.totalPhysical;
     }
 
-    container.innerHTML = tasks
-      .map((t) => {
-        const w = t.warehouse;
-        const isCritical = w.daysLeft !== null && w.daysLeft <= 7;
-        const platformLabel = w.platform === 'ozon' ? 'Ozon' : 'WB';
-        const platformClass = w.platform === 'ozon' ? 'platform-ozon' : 'platform-wb';
+    $('kpiTotal').textContent = formatInt(sumPhysical);
+    $('kpiTotalSub').textContent = `${analyzed.length} ${pluralize(analyzed.length, 'артикул', 'артикула', 'артикулов')}`;
+    $('kpiOzon').textContent = formatInt(sumSale);
+    $('kpiTransit').textContent = formatInt(sumTransit);
+    $('kpiAcceptance').textContent = formatInt(sumAccept);
+    $('kpiToClient').textContent = formatInt(sumToClient);
+    $('kpiFromClient').textContent = formatInt(sumFromClient);
 
-        let ffText = '';
-        let ffClass = 'ff-ok';
-        if (t.ffStock >= t.totalProductNeed) {
-          ffText = `На ФФ хватает (${formatInt(t.ffStock)} шт)`;
-        } else if (t.ffStock > 0) {
-          ffClass = 'ff-short';
-          ffText = `На ФФ только ${formatInt(t.ffStock)} шт · закупить ${formatInt(t.ffShortage)} шт`;
-        } else {
-          ffClass = 'ff-short';
-          ffText = `На ФФ пусто · закупить ${formatInt(t.ffShortage)} шт`;
-        }
+    const ps = state.plannedSummary || { totalQty: 0, ordersCount: 0, clustersCount: 0 };
+    $('kpiPlanned').textContent = formatInt(ps.totalQty);
+    $('kpiPlannedSub').textContent = `${ps.ordersCount} заявки · ${ps.clustersCount} кластеров (план)`;
 
-        const extraStockNote =
-          w.inTransit > 0 || w.inAcceptance > 0
-            ? ` (в пути ${w.inTransit}, в приёмке ${w.inAcceptance})`
-            : '';
+    renderArticles(analyzed);
+    renderDefects();
+  }
+
+  function renderArticles(analyzed) {
+    const q = state.ui.search.trim().toLowerCase();
+    const filtered = analyzed.filter((a) => {
+      if (state.ui.onlyReplenish && a.totalNeedToShip === 0) return false;
+      if (state.ui.statusFilter === 'urgent' && a.totalNeedToShip === 0) return false;
+      if (state.ui.statusFilter === 'ok' && a.totalNeedToShip > 0) return false;
+      if (q) {
+        const hay = [
+          a.article,
+          a.product.name,
+          a.product.barcode,
+          ...a.clusterRows.map((c) => c.name),
+        ].join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const container = $('articlesList');
+    const noResults = $('noSearchResults');
+    if (filtered.length === 0) {
+      container.innerHTML = '';
+      noResults.hidden = false;
+      return;
+    }
+    noResults.hidden = true;
+
+    container.innerHTML = filtered
+      .map((a) => {
+        const id = a.product.id;
+        const isExpanded = Boolean(state.ui.expandedArticles[id]);
+        const needCount = a.clustersNeedingShip.length;
+        const visibleClusters = isExpanded
+          ? a.clusterRows
+          : (needCount > 0 ? a.clustersNeedingShip : a.clusterRows.slice(0, 5));
+        const hiddenCount = a.clusterRows.length - visibleClusters.length;
+
+        const shipBadge = a.totalNeedToShip > 0
+          ? `<span class="rec-badge rec-urgent">Догрузить ${formatInt(a.totalNeedToShip)} шт (${needCount} ${pluralize(needCount, 'кластер', 'кластера', 'кластеров')})</span>`
+          : `<span class="rec-badge rec-ok">Запас на ${state.settings.targetDays}+ дн.</span>`;
+
+        const coverageText = a.activeClusters > 0
+          ? `Закрывает ${a.coveredClusters} из ${a.activeClusters} кластеров`
+          : 'Нет активных кластеров';
+
+        const rowsHtml = visibleClusters.length
+          ? visibleClusters
+              .map((c) => {
+                const daysHtml = c.daysLeft === null
+                  ? '—'
+                  : `<span class="days-badge ${c.daysLeft <= 3 ? 'days-urgent' : c.daysLeft < state.settings.targetDays ? 'days-warn' : 'days-ok'}">${c.daysLeft} дн.</span>`;
+                const shipHtml = c.needToShip > 0
+                  ? `<span class="ship-qty-pill">+${formatInt(c.needToShip)} шт</span>`
+                  : '<span class="stock-sub">в норме</span>';
+                return `
+                  <tr class="${c.inSale === 0 && c.dailySales > 0 ? 'row-zero-stock' : ''}">
+                    <td>${escapeHtml(c.name)}</td>
+                    <td class="num"><strong>${formatInt(c.inSale)}</strong></td>
+                    <td class="num">${formatDecimal(c.dailySales)}</td>
+                    <td class="num">${daysHtml}</td>
+                    <td class="num">${shipHtml}</td>
+                  </tr>
+                `;
+              })
+              .join('')
+          : '<tr><td colspan="5" style="text-align:center;color:var(--ink-muted)">Нет продаж и остатков по кластерам</td></tr>';
+
+        const toggleBtnHtml = a.clusterRows.length > visibleClusters.length || isExpanded
+          ? `<button type="button" class="cluster-toggle-btn" data-toggle-article="${escapeHtml(id)}">${
+              isExpanded
+                ? 'Свернуть лишние кластеры'
+                : `Показать все кластеры (+${hiddenCount})`
+            }</button>`
+          : '';
 
         return `
-          <article class="dispatch-item ${isCritical ? 'is-critical' : ''}" data-open-product="${escapeHtml(t.productId)}" tabindex="0" role="button">
-            <div class="dispatch-top">
-              <span class="platform-badge ${platformClass}">${platformLabel}</span>
-              <span class="days-badge ${isCritical ? 'days-urgent' : 'days-warn'}">Хватит на ${w.daysLeft} дн.</span>
+          <article class="article-card ${a.totalNeedToShip > 0 ? 'needs-replenish' : ''}">
+            <div class="article-head">
+              <div>
+                <div class="article-title-row">
+                  <h3 class="article-sku">${escapeHtml(a.article)}</h3>
+                  <span class="cluster-coverage-pill">${escapeHtml(coverageText)}</span>
+                </div>
+                <p class="article-sub">ШК ${escapeHtml(a.product.barcode)} · ${escapeHtml(a.product.name)}</p>
+              </div>
+              <div class="article-head-right">
+                ${shipBadge}
+              </div>
             </div>
-            <div class="dispatch-product">${escapeHtml(t.productName)}</div>
-            <div class="dispatch-warehouse">
-              Склад: <strong>${escapeHtml(w.name)}</strong><br>
-              В продаже: ${formatInt(w.inSale)} шт${escapeHtml(extraStockNote)} · ${formatDecimal(w.dailySales)} шт/день
+
+            <div class="article-stats-strip">
+              <div class="a-stat">
+                <span class="a-stat-label">В продаже</span>
+                <span class="a-stat-val accent-blue">${formatInt(a.inSale)} шт</span>
+              </div>
+              <div class="a-stat">
+                <span class="a-stat-label">В пути на склад</span>
+                <span class="a-stat-val">${formatInt(a.inTransit)} шт</span>
+              </div>
+              <div class="a-stat">
+                <span class="a-stat-label">В приёмке</span>
+                <span class="a-stat-val">${formatInt(a.inAcceptance)} шт</span>
+              </div>
+              <div class="a-stat">
+                <span class="a-stat-label">До клиента</span>
+                <span class="a-stat-val">${formatInt(a.toClient)} шт</span>
+              </div>
+              <div class="a-stat">
+                <span class="a-stat-label">От клиента</span>
+                <span class="a-stat-val">${formatInt(a.fromClient)} шт</span>
+              </div>
+              <div class="a-stat">
+                <span class="a-stat-label">Заказов / день</span>
+                <span class="a-stat-val">${formatDecimal(a.totalAds)}</span>
+              </div>
+              <div class="a-stat">
+                <span class="a-stat-label">Заявки (план)</span>
+                <span class="a-stat-val accent-plan">${formatInt(a.plannedQty)} шт</span>
+              </div>
             </div>
-            <div class="dispatch-action-row">
-              <span class="dispatch-qty">Догрузить ${formatInt(w.needToShip)} шт</span>
-              <span class="dispatch-ff-note ${ffClass}">${ffText}</span>
+
+            <div class="article-clusters-wrap">
+              <table class="cluster-table">
+                <thead>
+                  <tr>
+                    <th>Кластер Ozon</th>
+                    <th class="num">В продаже</th>
+                    <th class="num">Заказов / день</th>
+                    <th class="num">Хватит на</th>
+                    <th class="num">Догруз на ${state.settings.targetDays} дн.</th>
+                  </tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
+              </table>
+              ${toggleBtnHtml}
             </div>
           </article>
         `;
@@ -480,519 +589,88 @@
       .join('');
   }
 
-  function filterProducts(analyzed) {
-    const q = state.ui.search.trim().toLowerCase();
-    return analyzed.filter((a) => {
-      if (state.ui.onlyReplenish && a.totalUrgentNeed === 0) return false;
+  function renderDefects() {
+    const ds = state.defectsSummary || { movingToPvz: 0, readyAtPvz: 0, pickedUp: 0, utilized: 0, totalAll: 0, sinceDate: '' };
+    $('tabDefectsCount').textContent = formatInt(ds.totalAll);
+    $('defMoving').textContent = formatInt(ds.movingToPvz);
+    $('defReady').textContent = formatInt(ds.readyAtPvz);
+    $('defPicked').textContent = formatInt(ds.pickedUp);
+    $('defUtilized').textContent = formatInt(ds.utilized);
+    if (ds.sinceDate) $('defSinceSub').textContent = `накопительно с ${ds.sinceDate}`;
+    $('defTotalSub').textContent = `всего за всё время: ${formatInt(ds.totalAll)} шт`;
 
-      if (state.ui.statusFilter === 'urgent' && a.urgentWarehouses.length === 0) return false;
-      if (state.ui.statusFilter === 'low-ff' && a.ffShortage === 0 && !(a.product.ffStock === 0 && (a.ozonSales + a.wbSales) > 0)) return false;
-      if (state.ui.statusFilter === 'ok' && a.status !== 'ok') return false;
-
-      if (q) {
-        const hay = [
-          a.product.name,
-          a.product.barcode,
-          a.product.ozonSku,
-          a.product.wbSku,
-          ...a.warehouses.map((w) => w.name),
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-
-      return true;
-    });
-  }
-
-  function renderRecommendationBadge(a) {
-    if (a.totalUrgentNeed === 0) {
-      return `<span class="rec-badge rec-ok">В норме</span>`;
-    }
-    const base = `Догрузить ${formatInt(a.totalUrgentNeed)} шт (${a.urgentWarehouses.length} ${pluralize(a.urgentWarehouses.length, 'склад', 'склада', 'складов')})`;
-    if (a.ffShortage > 0) {
-      return `<span class="rec-badge rec-warn">${base} · докупить ${formatInt(a.ffShortage)} шт</span>`;
-    }
-    return `<span class="rec-badge rec-urgent">${base}</span>`;
-  }
-
-  function renderProducts(analyzed) {
-    const filtered = filterProducts(analyzed);
-    const tbody = $('productsTableBody');
-    const mobileWrap = $('productsMobileCards');
-    const noResults = $('noSearchResults');
-
-    if (filtered.length === 0) {
-      tbody.innerHTML = '';
-      mobileWrap.innerHTML = '';
-      noResults.hidden = false;
+    const tbody = $('defectsTableBody');
+    if (!state.defects.length) {
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--ink-muted)">Данных по бракам и ПВЗ пока нет</td></tr>';
       return;
     }
-
-    noResults.hidden = true;
-
-    tbody.innerHTML = filtered
-      .map((a) => {
-        const p = a.product;
-        const codes = [];
-        if (p.barcode) codes.push(`<span class="code-chip">ШК ${escapeHtml(p.barcode)}</span>`);
-        if (p.ozonSku) codes.push(`<span class="code-chip">Ozon: ${escapeHtml(p.ozonSku)}</span>`);
-        if (p.wbSku) codes.push(`<span class="code-chip">WB: ${escapeHtml(p.wbSku)}</span>`);
-
-        const ozonTotal = a.ozonInSale + a.ozonInTransit + a.ozonInAcceptance;
-        const wbTotal = a.wbInSale + a.wbInTransit + a.wbInAcceptance;
-
-        const ozonCell = ozonTotal > 0 || p.ozonSku
-          ? `<div class="stock-main">${formatInt(a.ozonInSale)}</div><div class="stock-sub">${a.ozonInTransit} путь / ${a.ozonInAcceptance} приём</div>`
-          : `<div class="stock-sub">—</div>`;
-
-        const wbCell = wbTotal > 0 || p.wbSku
-          ? `<div class="stock-main">${formatInt(a.wbInSale)}</div><div class="stock-sub">${a.wbInTransit} путь / ${a.wbInAcceptance} приём</div>`
-          : `<div class="stock-sub">—</div>`;
-
-        const minDaysHtml = a.minDaysLeft === null
-          ? '—'
-          : `<span class="days-badge ${a.minDaysLeft <= 7 ? 'days-urgent' : a.minDaysLeft < state.settings.urgentDays ? 'days-warn' : 'days-ok'}">${a.minDaysLeft} дн.</span>`;
-
+    tbody.innerHTML = state.defects
+      .map((d) => {
+        const total = d.movingToPvz + d.readyAtPvz + d.pickedUp + d.utilized;
+        const readyHtml = d.readyAtPvz > 0
+          ? `<span class="days-badge days-urgent">${formatInt(d.readyAtPvz)} шт</span>`
+          : '0';
         return `
-          <tr data-open-product="${escapeHtml(p.id)}" tabindex="0">
+          <tr>
             <td>
-              <div class="prod-name">${escapeHtml(p.name)}</div>
-              <div class="prod-codes">${codes.join('')}</div>
+              <div class="prod-name">${escapeHtml(d.offerId)}</div>
+              <div class="stock-sub">${escapeHtml(d.name)}</div>
             </td>
-            <td class="num">${ozonCell}</td>
-            <td class="num">${wbCell}</td>
-            <td class="num">
-              <div class="stock-main">${formatInt(a.totalToClient)}</div>
-              <div class="stock-sub">от клиента: ${formatInt(a.totalFromClient)}</div>
-            </td>
-            <td class="num">
-              <div class="ff-cell-value ${a.ffShortage > 0 ? 'is-short' : ''}">${formatInt(p.ffStock)} шт</div>
-              <div class="stock-sub">общий остаток</div>
-            </td>
-            <td class="num">
-              <div class="stock-main">${formatDecimal(a.ozonSales + a.wbSales)}</div>
-              <div class="stock-sub">Ozon ${formatDecimal(a.ozonSales)} / WB ${formatDecimal(a.wbSales)}</div>
-            </td>
-            <td class="num">${minDaysHtml}</td>
-            <td>${renderRecommendationBadge(a)}</td>
+            <td><span class="code-chip">${escapeHtml(d.pvz || '—')}</span></td>
+            <td class="num"><strong>${formatInt(d.movingToPvz)}</strong></td>
+            <td class="num">${readyHtml}</td>
+            <td class="num">${formatInt(d.pickedUp)}</td>
+            <td class="num">${formatInt(d.utilized)}</td>
+            <td class="num"><strong>${formatInt(total)}</strong></td>
           </tr>
         `;
       })
       .join('');
-
-    mobileWrap.innerHTML = filtered
-      .map((a) => {
-        const p = a.product;
-        const codes = [];
-        if (p.barcode) codes.push(`<span class="code-chip">ШК ${escapeHtml(p.barcode)}</span>`);
-        if (p.ozonSku) codes.push(`<span class="code-chip">Ozon: ${escapeHtml(p.ozonSku)}</span>`);
-        if (p.wbSku) codes.push(`<span class="code-chip">WB: ${escapeHtml(p.wbSku)}</span>`);
-
-        const minDaysHtml = a.minDaysLeft === null
-          ? ''
-          : `<span class="days-badge ${a.minDaysLeft <= 7 ? 'days-urgent' : a.minDaysLeft < state.settings.urgentDays ? 'days-warn' : 'days-ok'}">мин. ${a.minDaysLeft} дн.</span>`;
-
-        return `
-          <article class="m-card" data-open-product="${escapeHtml(p.id)}" tabindex="0" role="button">
-            <div class="m-card-head">
-              <div>
-                <div class="prod-name">${escapeHtml(p.name)}</div>
-                <div class="prod-codes">${codes.join('')}</div>
-              </div>
-              ${minDaysHtml}
-            </div>
-            <div class="m-card-metrics">
-              <div>
-                <div class="m-metric-label">Ozon</div>
-                <div class="m-metric-val">${formatInt(a.ozonInSale)}</div>
-                <div class="m-metric-sub">+${a.ozonInTransit} путь / +${a.ozonInAcceptance} приём</div>
-              </div>
-              <div>
-                <div class="m-metric-label">WB</div>
-                <div class="m-metric-val">${formatInt(a.wbInSale)}</div>
-                <div class="m-metric-sub">+${a.wbInTransit} путь / +${a.wbInAcceptance} приём</div>
-              </div>
-              <div>
-                <div class="m-metric-label">Склад ФФ</div>
-                <div class="m-metric-val ff-cell-value ${a.ffShortage > 0 ? 'is-short' : ''}">${formatInt(p.ffStock)} шт</div>
-                <div class="m-metric-sub">${formatDecimal(a.ozonSales + a.wbSales)} шт/день</div>
-              </div>
-            </div>
-            <div class="m-card-foot">
-              <div class="stock-sub" style="width:100%;margin-bottom:4px">
-                К клиенту / ПВЗ: <strong>${formatInt(a.totalToClient)}</strong> шт · От клиента: <strong>${formatInt(a.totalFromClient)}</strong> шт
-              </div>
-              ${renderRecommendationBadge(a)}
-              <span class="stock-sub">Подробнее</span>
-            </div>
-          </article>
-        `;
-      })
-      .join('');
   }
 
-  // Detail modal
-  function openDetailModal(productId) {
-    const product = state.products.find((p) => p.id === productId);
-    if (!product) return;
-
-    state.ui.activeDetailId = productId;
-    const a = analyzeProduct(product);
-
-    $('detailModalTitle').textContent = product.name;
-    const codeParts = [];
-    if (product.barcode) codeParts.push(`Баркод: ${product.barcode}`);
-    if (product.ozonSku) codeParts.push(`Ozon: ${product.ozonSku}`);
-    if (product.wbSku) codeParts.push(`WB: ${product.wbSku}`);
-    $('detailModalCodes').textContent = codeParts.join('  |  ') || 'Коды не указаны';
-
-    let ffBanner = '';
-    if (a.ffShortage > 0) {
-      ffBanner = `
-        <div class="ff-alert-banner ff-alert-warn">
-          На складе ФФ сейчас ${formatInt(product.ffStock)} шт, а на склады Ozon и WB суммарно нужно догрузить ${formatInt(a.totalUrgentNeed)} шт.
-          Не хватает <strong>${formatInt(a.ffShortage)} шт</strong> — пора дозаказать у поставщика.
-        </div>
-      `;
-    } else if (a.totalUrgentNeed > 0) {
-      ffBanner = `
-        <div class="ff-alert-banner ff-alert-ok">
-          Общего остатка на складе ФФ (${formatInt(product.ffStock)} шт) хватает на все срочные догрузки (${formatInt(a.totalUrgentNeed)} шт).
-        </div>
-      `;
-    }
-
-    const whRows = a.warehouses.length
-      ? a.warehouses
-          .map((w) => {
-            const platformBadge = w.platform === 'ozon'
-              ? '<span class="platform-badge platform-ozon">Ozon</span>'
-              : '<span class="platform-badge platform-wb">WB</span>';
-            const daysText = w.daysLeft === null
-              ? '—'
-              : `<span class="days-badge ${w.daysLeft <= 7 ? 'days-urgent' : w.daysLeft < state.settings.urgentDays ? 'days-warn' : 'days-ok'}">${w.daysLeft} дн.</span>`;
-            const shipText = w.isUrgent
-              ? `<strong>${formatInt(w.needToShip)} шт</strong>`
-              : '—';
-
-            return `
-              <tr>
-                <td>${platformBadge}</td>
-                <td><strong>${escapeHtml(w.name)}</strong></td>
-                <td class="num">${formatInt(w.inSale)}</td>
-                <td class="num">${formatInt(w.inTransit)}</td>
-                <td class="num">${formatInt(w.inAcceptance)}</td>
-                <td class="num">${formatInt(w.toClient)}</td>
-                <td class="num">${formatInt(w.fromClient)}</td>
-                <td class="num">${formatDecimal(w.dailySales)}</td>
-                <td class="num">${daysText}</td>
-                <td class="num">${shipText}</td>
-              </tr>
-            `;
-          })
-          .join('')
-      : '<tr><td colspan="10" style="text-align:center;color:var(--ink-muted)">Склады пока не добавлены</td></tr>';
-
-    $('detailModalBody').innerHTML = `
-      <div class="detail-summary-grid">
-        <div class="detail-stat">
-          <div class="detail-stat-label">Всего в обороте</div>
-          <div class="detail-stat-val">${formatInt(a.totalInTurnover)} шт</div>
-        </div>
-        <div class="detail-stat">
-          <div class="detail-stat-label">На складе ФФ (общий)</div>
-          <div class="detail-stat-val">${formatInt(product.ffStock)} шт</div>
-        </div>
-        <div class="detail-stat">
-          <div class="detail-stat-label">К клиенту / от клиента</div>
-          <div class="detail-stat-val">${formatInt(a.totalToClient)} / ${formatInt(a.totalFromClient)}</div>
-        </div>
-        <div class="detail-stat">
-          <div class="detail-stat-label">Нужно догрузить</div>
-          <div class="detail-stat-val">${formatInt(a.totalUrgentNeed)} шт</div>
-        </div>
-      </div>
-
-      ${ffBanner}
-
-      <div class="table-wrap" style="display:block">
-        <table class="detail-table">
-          <thead>
-            <tr>
-              <th>Площадка</th>
-              <th>Склад</th>
-              <th class="num">В продаже</th>
-              <th class="num">В пути</th>
-              <th class="num">В приёмке</th>
-              <th class="num">К клиенту</th>
-              <th class="num">От клиента</th>
-              <th class="num">Прод/день</th>
-              <th class="num">Запас</th>
-              <th class="num">Догрузить</th>
-            </tr>
-          </thead>
-          <tbody>${whRows}</tbody>
-        </table>
-      </div>
-    `;
-
-    $('deleteConfirmBox').hidden = true;
-    $('btnDeleteProduct').hidden = false;
-    $('detailModal').hidden = false;
-  }
-
-  // Add / Edit modal
-  function createWarehouseRowEl(w = {}) {
-    const row = document.createElement('div');
-    row.className = 'wh-row';
-    row.innerHTML = `
-      <label>
-        Площадка
-        <select name="whPlatform">
-          <option value="ozon" ${w.platform !== 'wb' ? 'selected' : ''}>Ozon</option>
-          <option value="wb" ${w.platform === 'wb' ? 'selected' : ''}>WB</option>
-        </select>
-      </label>
-      <label>
-        Склад
-        <input type="text" name="whName" required placeholder="Хоругвино / Коледино" value="${escapeHtml(w.name || '')}">
-      </label>
-      <label>
-        В продаже
-        <input type="number" name="whInSale" min="0" step="1" value="${w.inSale ?? 0}">
-      </label>
-      <label>
-        В пути
-        <input type="number" name="whInTransit" min="0" step="1" value="${w.inTransit ?? 0}">
-      </label>
-      <label>
-        В приёмке
-        <input type="number" name="whInAcceptance" min="0" step="1" value="${w.inAcceptance ?? 0}">
-      </label>
-      <label>
-        К клиенту
-        <input type="number" name="whToClient" min="0" step="1" value="${w.toClient ?? 0}">
-      </label>
-      <label>
-        От клиента
-        <input type="number" name="whFromClient" min="0" step="1" value="${w.fromClient ?? 0}">
-      </label>
-      <label>
-        Прод/день
-        <input type="number" name="whDailySales" min="0" step="0.1" value="${w.dailySales ?? 0}">
-      </label>
-      <button type="button" class="wh-remove-btn" title="Удалить склад" aria-label="Удалить склад">✕</button>
-    `;
-    row.querySelector('.wh-remove-btn').addEventListener('click', () => {
-      row.remove();
-    });
-    return row;
-  }
-
-  function openEditModal(product = null) {
-    $('editModalTitle').textContent = product ? 'Редактировать товар' : 'Добавить товар';
-    $('fieldId').value = product ? product.id : '';
-    $('fieldName').value = product ? product.name : '';
-    $('fieldBarcode').value = product ? product.barcode : '';
-    $('fieldFfStock').value = product ? product.ffStock : 0;
-    $('fieldOzonSku').value = product ? product.ozonSku : '';
-    $('fieldWbSku').value = product ? product.wbSku : '';
-
-    const rowsWrap = $('warehousesRows');
-    rowsWrap.innerHTML = '';
-    if (product && product.warehouses.length > 0) {
-      for (const w of product.warehouses) {
-        rowsWrap.appendChild(createWarehouseRowEl(w));
-      }
-    } else {
-      rowsWrap.appendChild(createWarehouseRowEl({ platform: 'ozon', name: 'Хоругвино (Москва)', inSale: 20, inTransit: 0, inAcceptance: 0, dailySales: 3 }));
-    }
-
-    $('editModal').hidden = false;
-    $('fieldName').focus();
-  }
-
-  function handleProductFormSubmit(e) {
-    e.preventDefault();
-    const id = $('fieldId').value.trim();
-    const whEls = Array.from($('warehousesRows').querySelectorAll('.wh-row'));
-    const warehouses = whEls.map((row) =>
-      normalizeWarehouse({
-        platform: row.querySelector('[name="whPlatform"]').value,
-        name: row.querySelector('[name="whName"]').value,
-        inSale: row.querySelector('[name="whInSale"]').value,
-        inTransit: row.querySelector('[name="whInTransit"]').value,
-        inAcceptance: row.querySelector('[name="whInAcceptance"]').value,
-        toClient: row.querySelector('[name="whToClient"]').value,
-        fromClient: row.querySelector('[name="whFromClient"]').value,
-        dailySales: row.querySelector('[name="whDailySales"]').value,
-      })
-    );
-
-    const productData = normalizeProduct({
-      id: id || uid('prod'),
-      name: $('fieldName').value,
-      barcode: $('fieldBarcode').value,
-      ozonSku: $('fieldOzonSku').value,
-      wbSku: $('fieldWbSku').value,
-      ffStock: $('fieldFfStock').value,
-      warehouses,
-    });
-
-    if (id) {
-      const idx = state.products.findIndex((p) => p.id === id);
-      if (idx !== -1) state.products[idx] = productData;
-      showToast('Изменения сохранены');
-    } else {
-      state.products.unshift(productData);
-      showToast('Товар добавлен');
-    }
-
-    state.updatedAt = new Date().toISOString();
-    state.isDemo = false;
-    state.sourceLabel = 'Ваши данные (в браузере)';
-    saveState();
-    $('editModal').hidden = true;
-    render();
-  }
-
-  // Export & Import JSON backup
-  function exportBackup() {
-    const payload = {
-      version: 1,
-      updatedAt: state.updatedAt || new Date().toISOString(),
-      settings: state.settings,
-      products: state.products,
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    const datePart = new Date().toISOString().slice(0, 10);
-    a.href = url;
-    a.download = `ostatki-tovara-backup-${datePart}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-    showToast('Копия данных скачана');
-  }
-
-  function importBackupFile(file) {
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result || ''));
-        if (!parsed || !Array.isArray(parsed.products)) {
-          throw new Error('Неверный формат файла');
-        }
-        state.products = parsed.products.map(normalizeProduct);
-        if (parsed.settings) {
-          state.settings = {
-            targetDays: clampInt(parsed.settings.targetDays, 7, 120, DEFAULT_SETTINGS.targetDays),
-            urgentDays: clampInt(parsed.settings.urgentDays, 1, 60, DEFAULT_SETTINGS.urgentDays),
-          };
-        }
-        state.updatedAt = parsed.updatedAt || new Date().toISOString();
-        state.isDemo = false;
-        saveState();
-        render();
-        showToast(`Загружено товаров: ${state.products.length}`);
-      } catch (err) {
-        showToast('Не удалось прочитать файл: выберите корректную копию JSON');
-      }
-    };
-    reader.readAsText(file);
-  }
-
-  // Event bindings
   function bindEvents() {
-    // Top actions
-    $('btnAddProduct').addEventListener('click', () => openEditModal(null));
-    $('btnAddProductEmpty').addEventListener('click', () => openEditModal(null));
-
-    $('btnLoadDemoEmpty').addEventListener('click', () => {
-      state.products = DEMO_PRODUCTS.map((p) => normalizeProduct(JSON.parse(JSON.stringify(p))));
-      state.updatedAt = new Date().toISOString();
-      state.isDemo = true;
-      saveState();
-      render();
-      showToast('Загружены 6 тестовых товаров');
-    });
-
-    $('btnImportEmpty').addEventListener('click', () => $('inputImportJson').click());
-
-    $('btnExportJson').addEventListener('click', exportBackup);
-    $('inputImportJson').addEventListener('change', (e) => {
-      const file = e.target.files?.[0];
-      importBackupFile(file);
-      e.target.value = '';
-    });
-
-    // Settings modal
-    $('btnSettings').addEventListener('click', () => {
-      $('settingTargetDays').value = state.settings.targetDays;
-      $('settingUrgentDays').value = state.settings.urgentDays;
-      $('settingsModal').hidden = false;
-    });
-
-    $('settingsForm').addEventListener('submit', (e) => {
+    // Login form
+    $('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      state.settings.targetDays = clampInt($('settingTargetDays').value, 7, 120, DEFAULT_SETTINGS.targetDays);
-      state.settings.urgentDays = clampInt($('settingUrgentDays').value, 1, 60, DEFAULT_SETTINGS.urgentDays);
-      saveState();
-      $('settingsModal').hidden = true;
-      render();
-      showToast('Настройки расчёта обновлены');
+      const errBox = $('loginError');
+      const btn = $('btnLoginSubmit');
+      errBox.hidden = true;
+      btn.disabled = true;
+      btn.textContent = 'Входим...';
+      try {
+        await sbSignIn($('loginEmail').value.trim(), $('loginPassword').value);
+        $('loginPassword').value = '';
+        showAppShell();
+        await loadFromSupabase(false);
+      } catch (err) {
+        errBox.textContent = err.message || 'Не удалось войти';
+        errBox.hidden = false;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Войти';
+      }
     });
 
-    $('btnResetSettings').addEventListener('click', () => {
-      state.settings = { ...DEFAULT_SETTINGS };
-      $('settingTargetDays').value = state.settings.targetDays;
-      $('settingUrgentDays').value = state.settings.urgentDays;
-      saveState();
-      render();
-      showToast('Настройки сброшены по умолчанию');
-    });
-
-    $('btnSyncFromFeed').addEventListener('click', () => {
-      $('settingsModal').hidden = true;
-      syncFromFeed(true);
-    });
-
-    $('btnRestoreDemo').addEventListener('click', () => {
-      state.products = DEMO_PRODUCTS.map((p) => normalizeProduct(JSON.parse(JSON.stringify(p))));
-      state.updatedAt = new Date().toISOString();
-      state.isDemo = true;
-      saveState();
-      $('settingsModal').hidden = true;
-      render();
-      showToast('Тестовые товары восстановлены');
-    });
-
-    $('btnClearAllData').addEventListener('click', () => {
+    $('btnLogout').addEventListener('click', () => {
+      saveSession(null);
       state.products = [];
-      state.updatedAt = new Date().toISOString();
-      state.isDemo = false;
-      saveState();
-      $('settingsModal').hidden = true;
-      render();
-      showToast('Список товаров очищен');
+      state.defects = [];
+      showAuthScreen();
     });
 
-    // Dispatch platform tabs
-    document.querySelectorAll('[data-dispatch-platform]').forEach((btn) => {
+    $('btnRefreshData').addEventListener('click', () => loadFromSupabase(true));
+
+    // Tabs
+    document.querySelectorAll('[data-main-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('[data-dispatch-platform]').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        state.ui.dispatchPlatform = btn.dataset.dispatchPlatform;
-        render();
+        const tab = btn.dataset.mainTab;
+        state.ui.activeTab = tab;
+        document.querySelectorAll('[data-main-tab]').forEach((b) => b.classList.toggle('active', b === btn));
+        $('dashboardContent').hidden = tab !== 'stocks';
+        $('defectsContent').hidden = tab !== 'defects';
       });
     });
 
-    // Search & status filters
     $('searchInput').addEventListener('input', (e) => {
       state.ui.search = e.target.value;
       render();
@@ -1012,80 +690,77 @@
       });
     });
 
-    // Open product detail on click / Enter
     document.addEventListener('click', (e) => {
-      const target = e.target.closest('[data-open-product]');
-      if (target) {
-        openDetailModal(target.dataset.openProduct);
+      const btn = e.target.closest('[data-toggle-article]');
+      if (btn) {
+        const id = btn.dataset.toggleArticle;
+        state.ui.expandedArticles[id] = !state.ui.expandedArticles[id];
+        render();
       }
     });
 
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        ['detailModal', 'editModal', 'settingsModal'].forEach((id) => {
-          $(id).hidden = true;
-        });
-      }
-      if (e.key === 'Enter' && e.target.matches('[data-open-product]')) {
-        openDetailModal(e.target.dataset.openProduct);
-      }
+    $('btnSettings').addEventListener('click', () => {
+      $('settingTargetDays').value = state.settings.targetDays;
+      $('settingsModal').hidden = false;
     });
 
-    // Close modal buttons & backdrop click
-    document.querySelectorAll('[data-close-modal]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        $(btn.dataset.closeModal).hidden = true;
-      });
-    });
-
-    ['detailModal', 'editModal', 'settingsModal'].forEach((id) => {
-      $(id).addEventListener('click', (e) => {
-        if (e.target === $(id)) $(id).hidden = true;
-      });
-    });
-
-    // Detail modal actions: Edit & Delete
-    $('btnEditProduct').addEventListener('click', () => {
-      const product = state.products.find((p) => p.id === state.ui.activeDetailId);
-      if (!product) return;
-      $('detailModal').hidden = true;
-      openEditModal(product);
-    });
-
-    $('btnDeleteProduct').addEventListener('click', () => {
-      $('btnDeleteProduct').hidden = true;
-      $('deleteConfirmBox').hidden = false;
-    });
-
-    $('btnCancelDelete').addEventListener('click', () => {
-      $('deleteConfirmBox').hidden = true;
-      $('btnDeleteProduct').hidden = false;
-    });
-
-    $('btnConfirmDelete').addEventListener('click', () => {
-      state.products = state.products.filter((p) => p.id !== state.ui.activeDetailId);
-      state.updatedAt = new Date().toISOString();
-      state.isDemo = false;
-      saveState();
-      $('detailModal').hidden = true;
+    $('settingsForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      state.settings.targetDays = clampInt($('settingTargetDays').value, 3, 90, DEFAULT_SETTINGS.targetDays);
+      saveSettings();
+      $('settingsModal').hidden = true;
       render();
-      showToast('Товар удалён');
+      showToast(`Догруз пересчитан на ${state.settings.targetDays} дней`);
     });
 
-    // Product form
-    $('btnAddWarehouseRow').addEventListener('click', () => {
-      $('warehousesRows').appendChild(createWarehouseRowEl({ platform: 'wb', name: '', inSale: 0, inTransit: 0, inAcceptance: 0, dailySales: 1 }));
+    $('btnResetSettings').addEventListener('click', () => {
+      state.settings.targetDays = DEFAULT_SETTINGS.targetDays;
+      $('settingTargetDays').value = state.settings.targetDays;
+      saveSettings();
+      render();
+      showToast('Сброшено на 10 дней');
     });
-    $('productForm').addEventListener('submit', handleProductFormSubmit);
+
+    document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+      btn.addEventListener('click', () => { $(btn.dataset.closeModal).hidden = true; });
+    });
+
+    $('settingsModal').addEventListener('click', (e) => {
+      if (e.target === $('settingsModal')) $('settingsModal').hidden = true;
+    });
+
+    $('btnExportJson').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify({ updatedAt: state.updatedAt, products: state.products, defects: state.defects }, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ostatki-ozon-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Копия данных скачана');
+    });
   }
 
   // Init
-  loadState();
+  loadSettings();
   bindEvents();
-  render();
-  syncFromFeed(false);
+  state.session = loadSession();
 
-  // Регистрация Service Worker для работы без интернета (PWA)
+  if (state.session) {
+    showAppShell();
+    if (loadCachedData()) render();
+    loadFromSupabase(false);
+  } else {
+    showAuthScreen();
+  }
+
+  // Тихое автообновление каждые 5 минут, пока вкладка открыта и пользователь вошёл
+  setInterval(() => {
+    if (state.session && !document.hidden) {
+      loadFromSupabase(false);
+    }
+  }, 5 * 60 * 1000);
+
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     const registerSw = () => navigator.serviceWorker.register('./sw.js').catch(() => {});
     if (document.readyState === 'complete') {

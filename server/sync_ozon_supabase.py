@@ -1,0 +1,385 @@
+#!/usr/bin/env python3
+"""
+Сборщик данных Ozon Seller API -> Supabase (для запуска по расписанию на сервере Contabo).
+Читает ключи из ~/.ostatki-tovara/.env (или переменных окружения).
+Никаких секретов в коде нет.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+
+def load_env(path: Path) -> dict[str, str]:
+    env = dict(os.environ)
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            env[k.strip()] = v.strip().strip('"').strip("'")
+    return env
+
+
+def http_json(url: str, method: str, headers: dict[str, str], payload: object | None = None, retries: int = 3) -> object:
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
+    last_err: Exception | None = None
+    for attempt in range(retries):
+        req = urllib.request.Request(url, data=data, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                body = resp.read().decode("utf-8")
+                return json.loads(body) if body.strip() else {}
+        except urllib.error.HTTPError as e:
+            err_body = e.read().decode("utf-8", errors="replace")
+            last_err = RuntimeError(f"HTTP {e.code} on {url}: {err_body[:300]}")
+            if e.code in (429, 500, 502, 503, 504):
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            raise last_err
+        except Exception as e:
+            last_err = e
+            time.sleep(1.5 * (attempt + 1))
+    raise last_err or RuntimeError(f"Request failed: {url}")
+
+
+def ozon_post(endpoint: str, payload: dict, cid: str, key: str) -> dict:
+    return http_json(
+        f"https://api-seller.ozon.ru{endpoint}",
+        "POST",
+        {"Client-Id": cid, "Api-Key": key, "Content-Type": "application/json"},
+        payload,
+    )
+
+
+def fetch_bundle_items(bundle_ids: list[str], cid: str, key: str) -> list[dict]:
+    if not bundle_ids:
+        return []
+    items: list[dict] = []
+    for i in range(0, len(bundle_ids), 50):
+        chunk = bundle_ids[i : i + 50]
+        last_id = ""
+        while True:
+            payload: dict[str, object] = {"bundle_ids": chunk, "limit": 100}
+            if last_id:
+                payload["last_id"] = last_id
+            res = ozon_post("/v1/supply-order/bundle", payload, cid, key)
+            items.extend(res.get("items", []))
+            if not res.get("has_next") or not res.get("last_id"):
+                break
+            last_id = str(res["last_id"])
+            time.sleep(0.45)
+        time.sleep(0.45)
+    return items
+
+
+def fetch_returns(cid: str, key: str, days_back: int = 90) -> list[dict]:
+    now = datetime.now(timezone.utc)
+    seen_ids: set[int] = set()
+    all_rets: list[dict] = []
+    step = 60
+    for offset in range(0, days_back, step):
+        t_to = now - timedelta(days=offset)
+        t_from = now - timedelta(days=min(days_back, offset + step))
+        last_id = 0
+        for _ in range(20):
+            res = ozon_post(
+                "/v1/returns/list",
+                {
+                    "filter": {
+                        "logistic_return_date": {
+                            "time_from": t_from.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                            "time_to": t_to.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                        }
+                    },
+                    "limit": 500,
+                    "last_id": last_id,
+                },
+                cid,
+                key,
+            )
+            batch = res.get("returns", [])
+            for r in batch:
+                rid = r.get("id")
+                if rid not in seen_ids:
+                    seen_ids.add(rid)
+                    all_rets.append(r)
+            if not res.get("has_next") or not batch:
+                break
+            last_id = batch[-1]["id"]
+            time.sleep(0.2)
+    return all_rets
+
+
+def supabase_upsert(sb_url: str, svc_key: str, table: str, rows: list[dict], on_conflict: str) -> None:
+    if not rows:
+        return
+    headers = {
+        "apikey": svc_key,
+        "Authorization": f"Bearer {svc_key}",
+        "Content-Type": "application/json",
+        "Prefer": "resolution=merge-duplicates,return=minimal",
+    }
+    for i in range(0, len(rows), 200):
+        http_json(
+            f"{sb_url}/rest/v1/{table}?on_conflict={on_conflict}",
+            "POST",
+            headers,
+            rows[i : i + 200],
+        )
+
+
+def main() -> int:
+    env = load_env(Path.home() / ".ostatki-tovara" / ".env")
+    cid = env.get("OZON_CLIENT_ID", "")
+    key = env.get("OZON_API_KEY", "")
+    sb_url = env.get("SUPABASE_URL", "").rstrip("/")
+    svc_key = env.get("SUPABASE_SERVICE_ROLE_KEY", "")
+
+    if not all((cid, key, sb_url, svc_key)):
+        print("ОШИБКА: в ~/.ostatki-tovara/.env не хватает OZON_* или SUPABASE_* ключей.", file=sys.stderr)
+        return 1
+
+    # 1. Supply orders (Transit, Acceptance, Planned)
+    sup_list = ozon_post(
+        "/v3/supply-order/list",
+        {
+            "filter": {
+                "states": [
+                    "DATA_FILLING",
+                    "READY_TO_SUPPLY",
+                    "ACCEPTED_AT_SUPPLY_WAREHOUSE",
+                    "IN_TRANSIT",
+                    "ACCEPTANCE_AT_STORAGE_WAREHOUSE",
+                ]
+            },
+            "limit": 100,
+            "sort_by": "ORDER_CREATION",
+            "sort_dir": "DESC",
+        },
+        cid,
+        key,
+    )
+    order_ids = sup_list.get("order_ids", [])
+    sup_details = ozon_post("/v3/supply-order/get", {"order_ids": order_ids}, cid, key) if order_ids else {"orders": []}
+
+    transit_bundles: list[str] = []
+    accept_bundles: list[str] = []
+    planned_bundles: list[str] = []
+    planned_orders_count = 0
+    planned_clusters_count = 0
+
+    for o in sup_details.get("orders", []):
+        ostate = o.get("state")
+        has_planned = False
+        for s in o.get("supplies", []):
+            st = s.get("state") or ostate
+            bid = s.get("bundle_id")
+            if not bid:
+                continue
+            if st in ("IN_TRANSIT", "ACCEPTED_AT_SUPPLY_WAREHOUSE"):
+                transit_bundles.append(bid)
+            elif st == "ACCEPTANCE_AT_STORAGE_WAREHOUSE":
+                accept_bundles.append(bid)
+            elif st in ("DATA_FILLING", "READY_TO_SUPPLY"):
+                planned_bundles.append(bid)
+                planned_clusters_count += 1
+                has_planned = True
+        if has_planned:
+            planned_orders_count += 1
+
+    transit_by_sku: dict[str, int] = {}
+    accept_by_sku: dict[str, int] = {}
+    planned_by_sku: dict[str, int] = {}
+    for it in fetch_bundle_items(transit_bundles, cid, key):
+        s = str(it.get("sku"))
+        transit_by_sku[s] = transit_by_sku.get(s, 0) + int(it.get("quantity") or 0)
+    for it in fetch_bundle_items(accept_bundles, cid, key):
+        s = str(it.get("sku"))
+        accept_by_sku[s] = accept_by_sku.get(s, 0) + int(it.get("quantity") or 0)
+    for it in fetch_bundle_items(planned_bundles, cid, key):
+        s = str(it.get("sku"))
+        planned_by_sku[s] = planned_by_sku.get(s, 0) + int(it.get("quantity") or 0)
+
+    # 2. Product catalog
+    plist = ozon_post("/v3/product/list", {"filter": {"visibility": "ALL"}, "limit": 1000}, cid, key)
+    pids = [i["product_id"] for i in plist["result"]["items"]]
+    sku_meta: dict[str, dict] = {}
+    for i in range(0, len(pids), 100):
+        info = ozon_post("/v3/product/info/list", {"product_id": pids[i : i + 100]}, cid, key)
+        for it in info.get("items", []):
+            sources = it.get("sources", [])
+            sku = next((s.get("sku") for s in sources if s.get("source") == "fbo"), None) or it.get("sku")
+            if not sku:
+                continue
+            barcodes = it.get("barcodes") or []
+            sku_meta[str(sku)] = {
+                "name": it.get("name") or it.get("offer_id") or f"SKU {sku}",
+                "offer_id": it.get("offer_id") or str(sku),
+                "barcode": barcodes[0] if barcodes else str(sku),
+                "sku": str(sku),
+            }
+
+    # 3. Stocks grouped by cluster
+    skus = sorted(set(sku_meta.keys()) | set(transit_by_sku.keys()) | set(accept_by_sku.keys()) | set(planned_by_sku.keys()))
+    all_rows = []
+    for i in range(0, len(skus), 100):
+        st = ozon_post("/v1/analytics/stocks", {"skus": skus[i : i + 100]}, cid, key)
+        all_rows.extend(st.get("items", []))
+
+    by_sku: dict[str, list[dict]] = {}
+    for r in all_rows:
+        by_sku.setdefault(str(r.get("sku")), []).append(r)
+
+    products = []
+    wh_idx = 1
+    for sku in skus:
+        rows = by_sku.get(sku, [])
+        meta = sku_meta.get(
+            sku,
+            {
+                "name": (rows[0].get("name") if rows else sku),
+                "offer_id": (rows[0].get("offer_id") if rows else sku),
+                "barcode": sku,
+            },
+        )
+        clusters: dict[str, dict] = {}
+        for r in rows:
+            cname = r.get("cluster_name") or r.get("warehouse_name") or "Прочие склады"
+            c = clusters.setdefault(cname, {"inSale": 0, "toClient": 0, "fromClient": 0, "ads": 0.0})
+            c["inSale"] += int(r.get("available_stock_count") or 0)
+            c["toClient"] += int(r.get("outbound_pending_delivery") or 0)
+            c["fromClient"] += int(r.get("return_from_customer_stock_count") or 0)
+            c["ads"] = max(c["ads"], round(float(r.get("ads_cluster") or 0), 2))
+
+        warehouses = []
+        prod_activity = 0.0
+        for cname, c in clusters.items():
+            if (c["inSale"] + c["toClient"] + c["fromClient"]) == 0 and c["ads"] == 0:
+                continue
+            prod_activity += c["inSale"] + c["toClient"] + c["fromClient"] + c["ads"] * 10
+            warehouses.append({
+                "id": f"cl-{wh_idx}",
+                "platform": "ozon",
+                "name": cname,
+                "inSale": c["inSale"],
+                "inTransit": 0,
+                "inAcceptance": 0,
+                "toClient": c["toClient"],
+                "fromClient": c["fromClient"],
+                "dailySales": c["ads"],
+            })
+            wh_idx += 1
+
+        t_qty = transit_by_sku.get(sku, 0)
+        a_qty = accept_by_sku.get(sku, 0)
+        pl_qty = planned_by_sku.get(sku, 0)
+        if t_qty > 0 or a_qty > 0:
+            prod_activity += t_qty + a_qty
+            warehouses.append({
+                "id": f"sup-{wh_idx}",
+                "platform": "ozon",
+                "name": "Поставки Ozon (в пути / приёмка)",
+                "inSale": 0,
+                "inTransit": t_qty,
+                "inAcceptance": a_qty,
+                "toClient": 0,
+                "fromClient": 0,
+                "dailySales": 0,
+            })
+            wh_idx += 1
+
+        if not warehouses and pl_qty == 0:
+            continue
+        warehouses.sort(key=lambda w: -(w["dailySales"] * 100 + w["inSale"] + w["inTransit"] + w["inAcceptance"]))
+        products.append({
+            "id": f"ozon-{sku}",
+            "name": meta["name"],
+            "barcode": meta["barcode"],
+            "ozonSku": meta["offer_id"],
+            "wbSku": "",
+            "ffStock": 0,
+            "plannedQty": pl_qty,
+            "warehouses": warehouses,
+            "_sort": prod_activity + pl_qty,
+        })
+
+    products.sort(key=lambda p: -p["_sort"])
+    for p in products:
+        p.pop("_sort", None)
+
+    now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    # Upsert main snapshot into app_snapshots
+    snapshot_payload = {
+        "version": 2,
+        "updatedAt": now_iso,
+        "source": "Ozon Seller API (автообновление)",
+        "plannedSummary": {
+            "totalQty": sum(planned_by_sku.values()),
+            "ordersCount": planned_orders_count,
+            "clustersCount": planned_clusters_count,
+        },
+        "productsCount": len(products),
+        "products": products,
+    }
+    supabase_upsert(
+        sb_url,
+        svc_key,
+        "app_snapshots",
+        [
+            {
+                "id": "ozon_main",
+                "updated_at": now_iso,
+                "source": "Ozon Seller API",
+                "payload": snapshot_payload,
+            }
+        ],
+        on_conflict="id",
+    )
+
+    # 4. Cumulative defects / PVZ returns -> upsert by return_id into ozon_defects
+    days_back = int(env.get("OZON_RETURNS_DAYS", "365"))
+    all_rets = fetch_returns(cid, key, days_back=days_back)
+    defect_rows = []
+    for r in all_rets:
+        vis = (r.get("visual") or {}).get("status") or {}
+        sysn = vis.get("sys_name") or ""
+        if sysn not in ("MovingToSeller", "WaitingShipment", "ArrivedAtReturnPlace", "ReceivedBySeller", "Utilized", "WriteOff"):
+            continue
+        prod = r.get("product") or {}
+        sku = str(prod.get("sku") or "")
+        offer = prod.get("offer_id") or sku_meta.get(sku, {}).get("offer_id") or sku or "Без артикула"
+        name = prod.get("name") or sku_meta.get(sku, {}).get("name") or offer
+        pvz = (r.get("target_place") or {}).get("name") or (r.get("place") or {}).get("name") or ""
+        ret_date = (r.get("logistic") or {}).get("return_date") or None
+        defect_rows.append(
+            {
+                "return_id": int(r["id"]),
+                "offer_id": offer,
+                "sku": sku,
+                "name": name,
+                "pvz": pvz,
+                "status": sysn,
+                "qty": int(prod.get("quantity") or 1),
+                "return_date": ret_date,
+                "updated_at": now_iso,
+            }
+        )
+
+    supabase_upsert(sb_url, svc_key, "ozon_defects", defect_rows, on_conflict="return_id")
+
+    print(f"OK [{now_iso}]: app_snapshots(ozon_main)={len(products)} артикулов, ozon_defects={len(defect_rows)} записей.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
