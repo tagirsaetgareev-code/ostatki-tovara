@@ -117,7 +117,7 @@
           <div class="kpi-sub">возвраты в пути</div>
         </article>
         <article class="kpi-card kpi-planned">
-          <div class="kpi-label">Созданы заявки</div>
+          <div class="kpi-label" id="kpiPlannedLabel">Созданы заявки</div>
           <div class="kpi-value" id="kpiPlanned">0</div>
           <div class="kpi-sub" id="kpiPlannedSub">план (не в остатке)</div>
         </article>
@@ -167,7 +167,7 @@
                 <th class="num">До клиента</th>
                 <th class="num">От клиента</th>
                 <th class="num">Заказов/дн</th>
-                <th class="num">Заявки (план)</th>
+                <th class="num" id="thPlannedOrFbs">Заявки (план)</th>
                 <th class="num" id="thReplenish">Догруз (10 дн.)</th>
               </tr>
             </thead>
@@ -184,55 +184,114 @@
       </section>
     </main>
 
-    <!-- Раздел 2: Браки / ПВЗ -->
+    <!-- Раздел 2: Браки / ПВЗ (раздельно Ozon и WB) -->
     <section class="main-content" id="defectsContent" hidden>
-      <section class="kpi-grid defects-kpi-grid" aria-label="Сводка по бракам и ПВЗ">
-        <article class="kpi-card kpi-transit">
-          <div class="kpi-label">Едет на ПВЗ</div>
-          <div class="kpi-value" id="defMoving">0</div>
-          <div class="kpi-sub">ожидает отправки + в пути</div>
-        </article>
-        <article class="kpi-card kpi-acceptance">
-          <div class="kpi-label">Лежит на ПВЗ — забрать</div>
-          <div class="kpi-value" id="defReady">0</div>
-          <div class="kpi-sub">готово к выдаче ФФ</div>
-        </article>
-        <article class="kpi-card kpi-ff">
-          <div class="kpi-label">Забрали с ПВЗ</div>
-          <div class="kpi-value" id="defPicked">0</div>
-          <div class="kpi-sub" id="defSinceSub">накопительно за всё время</div>
-        </article>
-        <article class="kpi-card kpi-from-client">
-          <div class="kpi-label">Утилизировано / списано</div>
-          <div class="kpi-value" id="defUtilized">0</div>
-          <div class="kpi-sub" id="defTotalSub">всего: 0 шт</div>
-        </article>
-      </section>
+      <div class="panel-header" style="margin-bottom:14px">
+        <div class="segmented" role="group" aria-label="Площадка браков">
+          <button type="button" class="seg-btn active" data-defects-mp="ozon">Ozon (<span id="defOzonTabCnt">0</span>)</button>
+          <button type="button" class="seg-btn" data-defects-mp="wb">Wildberries (КГ) (<span id="defWbTabCnt">0</span>)</button>
+        </div>
+      </div>
 
-      <section class="panel">
-        <div class="panel-header">
-          <div>
-            <h2>Учёт браков и вывозов с ПВЗ по артикулам</h2>
-            <p class="panel-subtitle">Накопительный учёт за всё время из базы Supabase</p>
+      <!-- Ozon браки / ПВЗ -->
+      <div id="defectsOzonBlock">
+        <section class="kpi-grid defects-kpi-grid" aria-label="Сводка по бракам и ПВЗ Ozon">
+          <article class="kpi-card kpi-transit">
+            <div class="kpi-label">Едет на ПВЗ</div>
+            <div class="kpi-value" id="defMoving">0</div>
+            <div class="kpi-sub">ожидает отправки + в пути</div>
+          </article>
+          <article class="kpi-card kpi-acceptance">
+            <div class="kpi-label">Лежит на ПВЗ — забрать</div>
+            <div class="kpi-value" id="defReady">0</div>
+            <div class="kpi-sub">готово к выдаче ФФ</div>
+          </article>
+          <article class="kpi-card kpi-ff">
+            <div class="kpi-label">Забрали с ПВЗ</div>
+            <div class="kpi-value" id="defPicked">0</div>
+            <div class="kpi-sub" id="defSinceSub">накопительно за всё время</div>
+          </article>
+          <article class="kpi-card kpi-from-client">
+            <div class="kpi-label">Утилизировано / списано</div>
+            <div class="kpi-value" id="defUtilized">0</div>
+            <div class="kpi-sub" id="defTotalSub">всего: 0 шт</div>
+          </article>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Браки и вывоз с ПВЗ — Ozon</h2>
+              <p class="panel-subtitle">Накопительный учёт возвратов продавцу за всё время из базы Supabase</p>
+            </div>
           </div>
-        </div>
-        <div class="table-wrap" style="display:block">
-          <table class="products-table">
-            <thead>
-              <tr>
-                <th>Артикул</th>
-                <th>ПВЗ</th>
-                <th class="num">Едет на ПВЗ</th>
-                <th class="num">На ПВЗ (забрать)</th>
-                <th class="num">Забрали с ПВЗ</th>
-                <th class="num">Утилиз. / списано</th>
-                <th class="num">Всего</th>
-              </tr>
-            </thead>
-            <tbody id="defectsTableBody"></tbody>
-          </table>
-        </div>
-      </section>
+          <div class="table-wrap" style="display:block">
+            <table class="products-table">
+              <thead>
+                <tr>
+                  <th>Артикул</th>
+                  <th>ПВЗ</th>
+                  <th class="num">Едет на ПВЗ</th>
+                  <th class="num">На ПВЗ (забрать)</th>
+                  <th class="num">Забрали с ПВЗ</th>
+                  <th class="num">Утилиз. / списано</th>
+                  <th class="num">Всего</th>
+                </tr>
+              </thead>
+              <tbody id="defectsTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- Wildberries браки / заявки покупателей -->
+      <div id="defectsWbBlock" hidden>
+        <section class="kpi-grid defects-kpi-grid" aria-label="Сводка по бракам WB">
+          <article class="kpi-card kpi-acceptance">
+            <div class="kpi-label">На рассмотрении</div>
+            <div class="kpi-value" id="defWbPending">0</div>
+            <div class="kpi-sub">требуют решения в WB</div>
+          </article>
+          <article class="kpi-card kpi-from-client">
+            <div class="kpi-label">Одобрено (брак)</div>
+            <div class="kpi-value" id="defWbApproved">0</div>
+            <div class="kpi-sub">подтверждённые возвраты</div>
+          </article>
+          <article class="kpi-card kpi-ff">
+            <div class="kpi-label">Отклонено</div>
+            <div class="kpi-value" id="defWbRejected">0</div>
+            <div class="kpi-sub">отказано в возврате</div>
+          </article>
+          <article class="kpi-card kpi-total">
+            <div class="kpi-label">Всего заявок WB</div>
+            <div class="kpi-value" id="defWbTotal">0</div>
+            <div class="kpi-sub" id="defWbSinceSub">за доступный период</div>
+          </article>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Заявки на возврат по браку — Wildberries (КГ)</h2>
+              <p class="panel-subtitle">Данные из WB Returns API по каждому артикулу</p>
+            </div>
+          </div>
+          <div class="table-wrap" style="display:block">
+            <table class="products-table">
+              <thead>
+                <tr>
+                  <th>Артикул WB</th>
+                  <th class="num">На рассмотрении</th>
+                  <th class="num">Одобрено (брак)</th>
+                  <th class="num">Отклонено</th>
+                  <th class="num">Всего заявок</th>
+                </tr>
+              </thead>
+              <tbody id="defectsWbTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
     </section>
   </div>
 

@@ -154,8 +154,10 @@ def sync_wb(env: dict[str, str], sb_url: str, svc_key: str) -> str:
     if not token:
         return "WB пропущен (нет WB_API_TOKEN)"
 
-    # 1. Content API: photos & titles by nmID
+    # 1. Content API: photos, titles, and barcode -> nmID map
     nm_meta: dict[str, dict] = {}
+    barcode_to_nm: dict[str, str] = {}
+    all_barcodes: set[str] = set()
     try:
         cursor: dict[str, object] = {"limit": 100}
         for _ in range(10):
@@ -174,9 +176,19 @@ def sync_wb(env: dict[str, str], sb_url: str, svc_key: str) -> str:
                 img = ""
                 if photos and isinstance(photos[0], dict):
                     img = photos[0].get("tm") or photos[0].get("c246x328") or photos[0].get("big") or ""
+                first_bc = ""
+                for sz in c.get("sizes") or []:
+                    for bc in sz.get("skus") or []:
+                        if bc:
+                            bcs = str(bc)
+                            barcode_to_nm[bcs] = nm
+                            all_barcodes.add(bcs)
+                            if not first_bc:
+                                first_bc = bcs
                 nm_meta[nm] = {
                     "title": c.get("title") or c.get("vendorCode") or f"WB {nm}",
                     "vendorCode": c.get("vendorCode") or nm,
+                    "barcode": first_bc or nm,
                     "image": img,
                 }
             cur_out = (res.get("cursor") or {}) if isinstance(res, dict) else {}
@@ -186,6 +198,43 @@ def sync_wb(env: dict[str, str], sb_url: str, svc_key: str) -> str:
             time.sleep(0.3)
     except Exception as exc:
         print(f"Предупреждение WB Content API: {exc}", file=sys.stderr)
+
+    # 1b. FBS warehouses & current listed FBS stocks
+    fbs_by_nm: dict[str, int] = {}
+    fbs_wh_by_nm: dict[str, list[dict]] = {}
+    fbs_active_wh_names: list[str] = []
+    try:
+        wh_list = wb_req("https://marketplace-api.wildberries.ru/api/v3/warehouses", token, method="GET")
+        bc_list = sorted(all_barcodes)
+        if isinstance(wh_list, list) and bc_list:
+            for wh in wh_list:
+                wid = wh.get("id")
+                wname = str(wh.get("name") or f"ФБС {wid}")
+                if not wid:
+                    continue
+                wh_total = 0
+                for i in range(0, len(bc_list), 1000):
+                    st_res = wb_req(
+                        f"https://marketplace-api.wildberries.ru/api/v3/stocks/{wid}",
+                        token,
+                        method="POST",
+                        payload={"skus": bc_list[i : i + 1000]},
+                    )
+                    stocks = (st_res.get("stocks") or []) if isinstance(st_res, dict) else []
+                    for s in stocks:
+                        amt = int(s.get("amount") or 0)
+                        if amt <= 0:
+                            continue
+                        nm = barcode_to_nm.get(str(s.get("sku") or ""))
+                        if not nm:
+                            continue
+                        wh_total += amt
+                        fbs_by_nm[nm] = fbs_by_nm.get(nm, 0) + amt
+                        fbs_wh_by_nm.setdefault(nm, []).append({"name": wname, "amount": amt})
+                if wh_total > 0:
+                    fbs_active_wh_names.append(wname)
+    except Exception as exc:
+        print(f"Предупреждение WB FBS API: {exc}", file=sys.stderr)
 
     # 2. Warehouse remains (async report task)
     base = "https://seller-analytics-api.wildberries.ru/api/v1/warehouse_remains"
@@ -266,7 +315,7 @@ def sync_wb(env: dict[str, str], sb_url: str, svc_key: str) -> str:
     # Build normalized product list matching frontend schema
     products = []
     wh_idx = 1
-    all_nms = set(by_nm.keys()) | set(orders_by_nm_total.keys())
+    all_nms = set(by_nm.keys()) | set(orders_by_nm_total.keys()) | set(fbs_by_nm.keys())
     for nm in all_nms:
         rec = by_nm.get(nm)
         if not rec:
@@ -275,7 +324,7 @@ def sync_wb(env: dict[str, str], sb_url: str, svc_key: str) -> str:
                 "nmId": nm,
                 "vendorCode": meta.get("vendorCode") or nm,
                 "name": meta.get("title") or f"WB {nm}",
-                "barcode": nm,
+                "barcode": meta.get("barcode") or nm,
                 "image": meta.get("image", ""),
                 "toClient": 0,
                 "fromClient": 0,
@@ -329,7 +378,9 @@ def sync_wb(env: dict[str, str], sb_url: str, svc_key: str) -> str:
                 )
                 wh_idx += 1
 
-        if not warehouses:
+        fbs_qty = fbs_by_nm.get(nm, 0)
+        fbs_whs = fbs_wh_by_nm.get(nm, [])
+        if not warehouses and fbs_qty == 0:
             continue
 
         total_orders_day = orders_by_nm_total.get(nm, 0) / days_window
@@ -343,9 +394,11 @@ def sync_wb(env: dict[str, str], sb_url: str, svc_key: str) -> str:
                 "ozonSku": rec["vendorCode"],
                 "wbSku": nm,
                 "ffStock": 0,
-                "plannedQty": 0,
+                "plannedQty": fbs_qty,
+                "fbsStock": fbs_qty,
+                "fbsWarehouses": fbs_whs,
                 "warehouses": warehouses,
-                "_sort": total_sale + rec["toClient"] + rec["fromClient"] + total_orders_day * 15,
+                "_sort": total_sale + rec["toClient"] + rec["fromClient"] + fbs_qty + total_orders_day * 15,
             }
         )
 
@@ -354,11 +407,16 @@ def sync_wb(env: dict[str, str], sb_url: str, svc_key: str) -> str:
         p.pop("_sort", None)
 
     now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    total_fbs = sum(fbs_by_nm.values())
     payload = {
         "version": 2,
         "updatedAt": now_iso,
         "source": "WB Seller API (КГ · автообновление)",
         "ordersWindowDays": days_window,
+        "fbsSummary": {
+            "totalQty": total_fbs,
+            "warehouses": fbs_active_wh_names,
+        },
         "productsCount": len(products),
         "products": products,
     }
@@ -376,10 +434,86 @@ def sync_wb(env: dict[str, str], sb_url: str, svc_key: str) -> str:
         ],
         on_conflict="id",
     )
+
+    # 4. WB buyer claims / defects -> store in app_snapshots (id='wb_defects')
+    wb_defects_count = 0
+    try:
+        all_claims: list[dict] = []
+        seen_cids: set[str] = set()
+        for is_arch in ("false", "true"):
+            c_res = wb_req(
+                f"https://returns-api.wildberries.ru/api/v1/claims?is_archive={is_arch}&limit=200",
+                token,
+                method="GET",
+            )
+            for cl in (c_res.get("claims") or []) if isinstance(c_res, dict) else []:
+                cid_str = str(cl.get("id") or "")
+                if cid_str and cid_str not in seen_cids:
+                    seen_cids.add(cid_str)
+                    all_claims.append(cl)
+
+        by_nm_def: dict[str, dict] = {}
+        def_totals = {"pending": 0, "approved": 0, "rejected": 0}
+        earliest_dt = ""
+        for cl in all_claims:
+            nm = str(cl.get("nm_id") or "")
+            meta = nm_meta.get(nm, {})
+            offer = meta.get("vendorCode") or nm or "Без артикула"
+            name = cl.get("imt_name") or meta.get("title") or offer
+            dt = str(cl.get("dt") or "")[:10]
+            if dt and (not earliest_dt or dt < earliest_dt):
+                earliest_dt = dt
+            st = int(cl.get("status") if cl.get("status") is not None else -1)
+            rec_d = by_nm_def.setdefault(
+                offer,
+                {
+                    "offerId": offer,
+                    "sku": nm,
+                    "name": name,
+                    "pending": 0,
+                    "approved": 0,
+                    "rejected": 0,
+                },
+            )
+            if st == 0:
+                rec_d["pending"] += 1
+                def_totals["pending"] += 1
+            elif st == 2:
+                rec_d["approved"] += 1
+                def_totals["approved"] += 1
+            else:
+                rec_d["rejected"] += 1
+                def_totals["rejected"] += 1
+
+        wb_def_list = sorted(
+            by_nm_def.values(),
+            key=lambda d: -(d["pending"] * 100 + d["approved"] * 10 + d["rejected"]),
+        )
+        wb_defects_count = sum(def_totals.values())
+        supabase_upsert(
+            sb_url,
+            svc_key,
+            "app_snapshots",
+            [
+                {
+                    "id": "wb_defects",
+                    "updated_at": now_iso,
+                    "source": "WB Returns API (КГ)",
+                    "payload": {
+                        "summary": {**def_totals, "totalAll": wb_defects_count, "sinceDate": earliest_dt},
+                        "defects": wb_def_list,
+                    },
+                }
+            ],
+            on_conflict="id",
+        )
+    except Exception as exc:
+        print(f"Предупреждение WB Claims API: {exc}", file=sys.stderr)
+
     sum_sale = sum(sum(w["inSale"] for w in p["warehouses"]) for p in products)
     sum_tc = sum(sum(w["toClient"] for w in p["warehouses"]) for p in products)
     sum_fc = sum(sum(w["fromClient"] for w in p["warehouses"]) for p in products)
-    return f"app_snapshots(wb_main)={len(products)} артикулов (продажа={sum_sale}, к клиенту={sum_tc}, от клиента={sum_fc})"
+    return f"app_snapshots(wb_main)={len(products)} арт. (FBO={sum_sale}, FBS={total_fbs}, к клиенту={sum_tc}, от клиента={sum_fc}), wb_defects={wb_defects_count}"
 
 
 def main() -> int:

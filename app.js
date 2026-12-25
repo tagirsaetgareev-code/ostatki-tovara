@@ -21,13 +21,17 @@
     ozonUpdatedAt: null,
     wbUpdatedAt: null,
     plannedSummary: { totalQty: 0, ordersCount: 0, clustersCount: 0 },
+    wbFbsSummary: { totalQty: 0, warehouses: [] },
     defectsSummary: { movingToPvz: 0, readyAtPvz: 0, pickedUp: 0, utilized: 0, totalAll: 0, sinceDate: '' },
     defects: [],
+    wbDefectsSummary: { pending: 0, approved: 0, rejected: 0, totalAll: 0, sinceDate: '' },
+    wbDefects: [],
     settings: { ...DEFAULT_SETTINGS },
     updatedAt: null,
     sourceLabel: 'Supabase · Ozon + WB',
     ui: {
       activeTab: 'ozon',
+      defectsMp: 'ozon',
       statusFilter: 'all',
       onlyReplenish: false,
       search: '',
@@ -313,13 +317,14 @@
     const banner = $('syncBanner');
     try {
       const [snapshots, defectRows] = await Promise.all([
-        sbSelect('app_snapshots', 'id=in.(ozon_main,wb_main)&select=id,updated_at,source,payload'),
+        sbSelect('app_snapshots', 'id=in.(ozon_main,wb_main,wb_defects)&select=id,updated_at,source,payload'),
         sbSelect('ozon_defects', 'select=return_id,offer_id,sku,name,pvz,status,qty,return_date&limit=5000'),
       ]);
 
       const snapList = Array.isArray(snapshots) ? snapshots : [];
       const ozonSnap = snapList.find((s) => s.id === 'ozon_main');
       const wbSnap = snapList.find((s) => s.id === 'wb_main');
+      const wbDefSnap = snapList.find((s) => s.id === 'wb_defects');
 
       if (ozonSnap && ozonSnap.payload) {
         state.ozonProducts = Array.isArray(ozonSnap.payload.products) ? ozonSnap.payload.products : [];
@@ -329,7 +334,13 @@
 
       if (wbSnap && wbSnap.payload) {
         state.wbProducts = Array.isArray(wbSnap.payload.products) ? wbSnap.payload.products : [];
+        state.wbFbsSummary = wbSnap.payload.fbsSummary || { totalQty: 0, warehouses: [] };
         state.wbUpdatedAt = wbSnap.updated_at || wbSnap.payload.updatedAt || new Date().toISOString();
+      }
+
+      if (wbDefSnap && wbDefSnap.payload) {
+        state.wbDefectsSummary = wbDefSnap.payload.summary || state.wbDefectsSummary;
+        state.wbDefects = Array.isArray(wbDefSnap.payload.defects) ? wbDefSnap.payload.defects : [];
       }
 
       state.updatedAt = state.ozonUpdatedAt || state.wbUpdatedAt || new Date().toISOString();
@@ -474,9 +485,16 @@
     $('kpiFromClient').textContent = formatInt(sumFromClient);
 
     if (isWb) {
-      $('kpiPlanned').textContent = '—';
-      $('kpiPlannedSub').textContent = 'для WB не используется';
+      if ($('kpiPlannedLabel')) $('kpiPlannedLabel').textContent = 'ФБС (выставлено)';
+      if ($('thPlannedOrFbs')) $('thPlannedOrFbs').textContent = 'ФБС (выст.)';
+      const fbs = state.wbFbsSummary || { totalQty: 0, warehouses: [] };
+      $('kpiPlanned').textContent = formatInt(fbs.totalQty);
+      $('kpiPlannedSub').textContent = (fbs.warehouses && fbs.warehouses.length)
+        ? fbs.warehouses.join(', ')
+        : 'выставлено на складах ФБС';
     } else {
+      if ($('kpiPlannedLabel')) $('kpiPlannedLabel').textContent = 'Созданы заявки';
+      if ($('thPlannedOrFbs')) $('thPlannedOrFbs').textContent = 'Заявки (план)';
       const ps = state.plannedSummary || { totalQty: 0, ordersCount: 0, clustersCount: 0 };
       $('kpiPlanned').textContent = formatInt(ps.totalQty);
       $('kpiPlannedSub').textContent = `${ps.ordersCount} заявки · ${ps.clustersCount} кластеров (план)`;
@@ -495,11 +513,25 @@
   }
 
   function renderClusterGrid(a) {
-    if (!a.clusterRows.length) {
-      return '<div class="stock-sub">Нет продаж и остатков по кластерам</div>';
+    const fbsWhs = Array.isArray(a.product.fbsWarehouses) ? a.product.fbsWarehouses : [];
+    const fbsTiles = fbsWhs
+      .map((f) => `
+        <div class="rnp-cluster-tile" style="border-color:#C7D2FE;background:#F8FAFF">
+          <div>
+            <div class="rnp-ct-name">ФБС · ${escapeHtml(f.name)}</div>
+            <div class="rnp-ct-meta">Актуальный выставленный остаток</div>
+          </div>
+          <div class="rnp-ct-right"><span class="rnp-val-plan">${formatInt(f.amount)} шт</span></div>
+        </div>
+      `)
+      .join('');
+
+    if (!a.clusterRows.length && !fbsTiles) {
+      return '<div class="stock-sub">Нет продаж и остатков по складам</div>';
     }
     return `
       <div class="rnp-cluster-chips">
+        ${fbsTiles}
         ${a.clusterRows
           .map((c) => {
             const daysText = c.daysLeft === null ? '—' : `${c.daysLeft} дн.`;
@@ -647,7 +679,12 @@
 
   function renderDefects() {
     const ds = state.defectsSummary || { movingToPvz: 0, readyAtPvz: 0, pickedUp: 0, utilized: 0, totalAll: 0, sinceDate: '' };
-    $('tabDefectsCount').textContent = formatInt(ds.totalAll);
+    const ws = state.wbDefectsSummary || { pending: 0, approved: 0, rejected: 0, totalAll: 0, sinceDate: '' };
+
+    $('tabDefectsCount').textContent = formatInt(ds.totalAll + ws.totalAll);
+    if ($('defOzonTabCnt')) $('defOzonTabCnt').textContent = formatInt(ds.totalAll);
+    if ($('defWbTabCnt')) $('defWbTabCnt').textContent = formatInt(ws.totalAll);
+
     $('defMoving').textContent = formatInt(ds.movingToPvz);
     $('defReady').textContent = formatInt(ds.readyAtPvz);
     $('defPicked').textContent = formatInt(ds.pickedUp);
@@ -657,31 +694,66 @@
 
     const tbody = $('defectsTableBody');
     if (!state.defects.length) {
-      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--ink-muted)">Данных по бракам и ПВЗ пока нет</td></tr>';
-      return;
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--ink-muted)">Данных по бракам и ПВЗ Ozon пока нет</td></tr>';
+    } else {
+      tbody.innerHTML = state.defects
+        .map((d) => {
+          const total = d.movingToPvz + d.readyAtPvz + d.pickedUp + d.utilized;
+          const readyHtml = d.readyAtPvz > 0
+            ? `<span class="days-badge days-urgent">${formatInt(d.readyAtPvz)} шт</span>`
+            : '0';
+          return `
+            <tr>
+              <td>
+                <div class="prod-name">${escapeHtml(d.offerId)}</div>
+                <div class="stock-sub">${escapeHtml(d.name)}</div>
+              </td>
+              <td><span class="code-chip">${escapeHtml(d.pvz || '—')}</span></td>
+              <td class="num"><strong>${formatInt(d.movingToPvz)}</strong></td>
+              <td class="num">${readyHtml}</td>
+              <td class="num">${formatInt(d.pickedUp)}</td>
+              <td class="num">${formatInt(d.utilized)}</td>
+              <td class="num"><strong>${formatInt(total)}</strong></td>
+            </tr>
+          `;
+        })
+        .join('');
     }
-    tbody.innerHTML = state.defects
-      .map((d) => {
-        const total = d.movingToPvz + d.readyAtPvz + d.pickedUp + d.utilized;
-        const readyHtml = d.readyAtPvz > 0
-          ? `<span class="days-badge days-urgent">${formatInt(d.readyAtPvz)} шт</span>`
-          : '0';
-        return `
-          <tr>
-            <td>
-              <div class="prod-name">${escapeHtml(d.offerId)}</div>
-              <div class="stock-sub">${escapeHtml(d.name)}</div>
-            </td>
-            <td><span class="code-chip">${escapeHtml(d.pvz || '—')}</span></td>
-            <td class="num"><strong>${formatInt(d.movingToPvz)}</strong></td>
-            <td class="num">${readyHtml}</td>
-            <td class="num">${formatInt(d.pickedUp)}</td>
-            <td class="num">${formatInt(d.utilized)}</td>
-            <td class="num"><strong>${formatInt(total)}</strong></td>
-          </tr>
-        `;
-      })
-      .join('');
+
+    // WB Defects
+    if ($('defWbPending')) $('defWbPending').textContent = formatInt(ws.pending);
+    if ($('defWbApproved')) $('defWbApproved').textContent = formatInt(ws.approved);
+    if ($('defWbRejected')) $('defWbRejected').textContent = formatInt(ws.rejected);
+    if ($('defWbTotal')) $('defWbTotal').textContent = formatInt(ws.totalAll);
+    if ($('defWbSinceSub') && ws.sinceDate) $('defWbSinceSub').textContent = `с ${ws.sinceDate} по сегодня`;
+
+    const wbTbody = $('defectsWbTableBody');
+    if (wbTbody) {
+      if (!state.wbDefects.length) {
+        wbTbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--ink-muted)">Заявок по браку WB пока нет</td></tr>';
+      } else {
+        wbTbody.innerHTML = state.wbDefects
+          .map((d) => {
+            const total = d.pending + d.approved + d.rejected;
+            const pendHtml = d.pending > 0
+              ? `<span class="days-badge days-urgent">${formatInt(d.pending)}</span>`
+              : '0';
+            return `
+              <tr>
+                <td>
+                  <div class="prod-name">${escapeHtml(d.offerId)}</div>
+                  <div class="stock-sub">WB ${escapeHtml(d.sku)} · ${escapeHtml(d.name)}</div>
+                </td>
+                <td class="num">${pendHtml}</td>
+                <td class="num"><strong>${formatInt(d.approved)}</strong></td>
+                <td class="num">${formatInt(d.rejected)}</td>
+                <td class="num"><strong>${formatInt(total)}</strong></td>
+              </tr>
+            `;
+          })
+          .join('');
+      }
+    }
   }
 
   function bindEvents() {
@@ -726,6 +798,17 @@
         $('dashboardContent').hidden = tab === 'defects';
         $('defectsContent').hidden = tab !== 'defects';
         render();
+      });
+    });
+
+    // Defects marketplace switcher (Ozon / WB)
+    document.querySelectorAll('[data-defects-mp]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mp = btn.dataset.defectsMp;
+        state.ui.defectsMp = mp;
+        document.querySelectorAll('[data-defects-mp]').forEach((b) => b.classList.toggle('active', b === btn));
+        if ($('defectsOzonBlock')) $('defectsOzonBlock').hidden = mp !== 'ozon';
+        if ($('defectsWbBlock')) $('defectsWbBlock').hidden = mp !== 'wb';
       });
     });
 
