@@ -1480,6 +1480,12 @@ label.file-btn:focus-within {
   background: #FFFFFF;
 }
 
+@media (min-width: 1024px) {
+  .rnp-table-wrap {
+    overflow: visible;
+  }
+}
+
 .rnp-table {
   width: 100%;
   border-collapse: collapse;
@@ -1490,13 +1496,14 @@ label.file-btn:focus-within {
 .rnp-table thead th {
   position: sticky;
   top: 0;
-  z-index: 2;
-  padding: 10px 10px;
+  z-index: 10;
+  padding: 11px 10px;
   font-size: 11px;
   font-weight: 600;
   color: var(--ink-muted);
   background: var(--bg-subtle);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 2px solid var(--border);
+  box-shadow: 0 2px 4px rgba(17, 24, 39, 0.04);
   white-space: nowrap;
 }
 

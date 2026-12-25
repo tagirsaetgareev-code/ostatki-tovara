@@ -435,59 +435,85 @@ def sync_wb(env: dict[str, str], sb_url: str, svc_key: str) -> str:
         on_conflict="id",
     )
 
-    # 4. WB buyer claims / defects -> store in app_snapshots (id='wb_defects')
+    # 4. WB PVZ returns / defects (/api/analytics/v1/item-returns: active + archive over 365 days)
     wb_defects_count = 0
     try:
-        all_claims: list[dict] = []
-        seen_cids: set[str] = set()
-        for is_arch in ("false", "true"):
-            c_res = wb_req(
-                f"https://returns-api.wildberries.ru/api/v1/claims?is_archive={is_arch}&limit=200",
-                token,
-                method="GET",
-            )
-            for cl in (c_res.get("claims") or []) if isinstance(c_res, dict) else []:
-                cid_str = str(cl.get("id") or "")
-                if cid_str and cid_str not in seen_cids:
-                    seen_cids.add(cid_str)
-                    all_claims.append(cl)
+        d_to = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        d_from = (datetime.now(timezone.utc) - timedelta(days=365)).strftime("%Y-%m-%d")
+        all_ret_rows: list[dict] = []
+        seen_shk: set[str] = set()
+
+        for st_mode in ("active", "archive"):
+            offset = 0
+            for _ in range(10):
+                r_url = (
+                    f"https://seller-analytics-api.wildberries.ru/api/analytics/v1/item-returns"
+                    f"?dateFrom={d_from}&dateTo={d_to}&status={st_mode}&limit=1000&offset={offset}"
+                )
+                r_res = wb_req(r_url, token, method="GET")
+                batch = (r_res.get("report") or []) if isinstance(r_res, dict) else []
+                for row in batch:
+                    row["_mode"] = st_mode
+                    uniq = str(row.get("srid") or row.get("shkId") or row.get("orderId") or len(all_ret_rows))
+                    key_u = f"{st_mode}:{uniq}"
+                    if key_u not in seen_shk:
+                        seen_shk.add(key_u)
+                        all_ret_rows.append(row)
+                if len(batch) < 1000:
+                    break
+                offset += 1000
+                time.sleep(0.5)
 
         by_nm_def: dict[str, dict] = {}
-        def_totals = {"pending": 0, "approved": 0, "rejected": 0}
+        def_totals = {"movingToPvz": 0, "readyAtPvz": 0, "pickedUp": 0, "expired": 0}
         earliest_dt = ""
-        for cl in all_claims:
-            nm = str(cl.get("nm_id") or "")
+        for r in all_ret_rows:
+            nm = str(r.get("nmId") or "")
             meta = nm_meta.get(nm, {})
             offer = meta.get("vendorCode") or nm or "Без артикула"
-            name = cl.get("imt_name") or meta.get("title") or offer
-            dt = str(cl.get("dt") or "")[:10]
+            name = meta.get("title") or r.get("subjectName") or offer
+            pvz = str(r.get("dstOfficeAddress") or "")
+            dt = str(r.get("orderDt") or r.get("completedDt") or "")[:10]
             if dt and (not earliest_dt or dt < earliest_dt):
                 earliest_dt = dt
-            st = int(cl.get("status") if cl.get("status") is not None else -1)
+            rs = str(r.get("returnStatus") or "").strip()
+            rs_low = rs.lower()
+            mode = r.get("_mode")
+
             rec_d = by_nm_def.setdefault(
                 offer,
                 {
                     "offerId": offer,
                     "sku": nm,
                     "name": name,
-                    "pending": 0,
-                    "approved": 0,
-                    "rejected": 0,
+                    "pvz": pvz,
+                    "movingToPvz": 0,
+                    "readyAtPvz": 0,
+                    "pickedUp": 0,
+                    "expired": 0,
                 },
             )
-            if st == 0:
-                rec_d["pending"] += 1
-                def_totals["pending"] += 1
-            elif st == 2:
-                rec_d["approved"] += 1
-                def_totals["approved"] += 1
+            if pvz and not rec_d["pvz"]:
+                rec_d["pvz"] = pvz
+
+            if mode == "active":
+                if "готов к выдач" in rs_low or rs_low == "в пвз" or "ожидает выдач" in rs_low:
+                    rec_d["readyAtPvz"] += 1
+                    def_totals["readyAtPvz"] += 1
+                else:
+                    rec_d["movingToPvz"] += 1
+                    def_totals["movingToPvz"] += 1
             else:
-                rec_d["rejected"] += 1
-                def_totals["rejected"] += 1
+                if "выдано" in rs_low or "получен" in rs_low:
+                    rec_d["pickedUp"] += 1
+                    def_totals["pickedUp"] += 1
+                else:
+                    rec_d["expired"] += 1
+                    def_totals["expired"] += 1
 
         wb_def_list = sorted(
             by_nm_def.values(),
-            key=lambda d: -(d["pending"] * 100 + d["approved"] * 10 + d["rejected"]),
+            key=lambda d: -(d["readyAtPvz"] * 1000 + d["movingToPvz"] * 100 + d["pickedUp"] + d["expired"]),
         )
         wb_defects_count = sum(def_totals.values())
         supabase_upsert(
@@ -498,7 +524,7 @@ def sync_wb(env: dict[str, str], sb_url: str, svc_key: str) -> str:
                 {
                     "id": "wb_defects",
                     "updated_at": now_iso,
-                    "source": "WB Returns API (КГ)",
+                    "source": "WB Item Returns API (КГ · 365 дн.)",
                     "payload": {
                         "summary": {**def_totals, "totalAll": wb_defects_count, "sinceDate": earliest_dt},
                         "defects": wb_def_list,
@@ -508,7 +534,7 @@ def sync_wb(env: dict[str, str], sb_url: str, svc_key: str) -> str:
             on_conflict="id",
         )
     except Exception as exc:
-        print(f"Предупреждение WB Claims API: {exc}", file=sys.stderr)
+        print(f"Предупреждение WB Item Returns API: {exc}", file=sys.stderr)
 
     sum_sale = sum(sum(w["inSale"] for w in p["warehouses"]) for p in products)
     sum_tc = sum(sum(w["toClient"] for w in p["warehouses"]) for p in products)

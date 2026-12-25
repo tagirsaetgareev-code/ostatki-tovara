@@ -244,36 +244,36 @@
         </section>
       </div>
 
-      <!-- Wildberries браки / заявки покупателей -->
+      <!-- Wildberries браки / вывоз на ПВЗ -->
       <div id="defectsWbBlock" hidden>
-        <section class="kpi-grid defects-kpi-grid" aria-label="Сводка по бракам WB">
-          <article class="kpi-card kpi-acceptance">
-            <div class="kpi-label">На рассмотрении</div>
-            <div class="kpi-value" id="defWbPending">0</div>
-            <div class="kpi-sub">требуют решения в WB</div>
+        <section class="kpi-grid defects-kpi-grid" aria-label="Сводка по бракам и ПВЗ WB">
+          <article class="kpi-card kpi-transit">
+            <div class="kpi-label">Едет на ПВЗ</div>
+            <div class="kpi-value" id="defWbMoving">0</div>
+            <div class="kpi-sub">в пути в ПВЗ / до СЦ</div>
           </article>
-          <article class="kpi-card kpi-from-client">
-            <div class="kpi-label">Одобрено (брак)</div>
-            <div class="kpi-value" id="defWbApproved">0</div>
-            <div class="kpi-sub">подтверждённые возвраты</div>
+          <article class="kpi-card kpi-acceptance">
+            <div class="kpi-label">Лежит на ПВЗ — забрать</div>
+            <div class="kpi-value" id="defWbReady">0</div>
+            <div class="kpi-sub">готово к выдаче на ПВЗ</div>
           </article>
           <article class="kpi-card kpi-ff">
-            <div class="kpi-label">Отклонено</div>
-            <div class="kpi-value" id="defWbRejected">0</div>
-            <div class="kpi-sub">отказано в возврате</div>
+            <div class="kpi-label">Забрали с ПВЗ</div>
+            <div class="kpi-value" id="defWbPicked">0</div>
+            <div class="kpi-sub" id="defWbSinceSub">за последний год</div>
           </article>
-          <article class="kpi-card kpi-total">
-            <div class="kpi-label">Всего заявок WB</div>
-            <div class="kpi-value" id="defWbTotal">0</div>
-            <div class="kpi-sub" id="defWbSinceSub">за доступный период</div>
+          <article class="kpi-card kpi-from-client">
+            <div class="kpi-label">Истёк срок / отмена</div>
+            <div class="kpi-value" id="defWbExpired">0</div>
+            <div class="kpi-sub" id="defWbTotalSub">всего: 0 шт</div>
           </article>
         </section>
 
         <section class="panel">
           <div class="panel-header">
             <div>
-              <h2>Заявки на возврат по браку — Wildberries (КГ)</h2>
-              <p class="panel-subtitle">Данные из WB Returns API по каждому артикулу</p>
+              <h2>Браки и вывоз на ПВЗ — Wildberries (КГ)</h2>
+              <p class="panel-subtitle">Возвраты товара продавцу на ПВЗ за последние 365 дней из WB Item Returns API</p>
             </div>
           </div>
           <div class="table-wrap" style="display:block">
@@ -281,10 +281,12 @@
               <thead>
                 <tr>
                   <th>Артикул WB</th>
-                  <th class="num">На рассмотрении</th>
-                  <th class="num">Одобрено (брак)</th>
-                  <th class="num">Отклонено</th>
-                  <th class="num">Всего заявок</th>
+                  <th>ПВЗ</th>
+                  <th class="num">Едет на ПВЗ</th>
+                  <th class="num">На ПВЗ (забрать)</th>
+                  <th class="num">Забрали с ПВЗ</th>
+                  <th class="num">Истёк срок / отм.</th>
+                  <th class="num">Всего</th>
                 </tr>
               </thead>
               <tbody id="defectsWbTableBody"></tbody>

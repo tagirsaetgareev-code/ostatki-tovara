@@ -720,23 +720,28 @@
         .join('');
     }
 
-    // WB Defects
-    if ($('defWbPending')) $('defWbPending').textContent = formatInt(ws.pending);
-    if ($('defWbApproved')) $('defWbApproved').textContent = formatInt(ws.approved);
-    if ($('defWbRejected')) $('defWbRejected').textContent = formatInt(ws.rejected);
-    if ($('defWbTotal')) $('defWbTotal').textContent = formatInt(ws.totalAll);
+    // WB Defects / PVZ returns
+    if ($('defWbMoving')) $('defWbMoving').textContent = formatInt(ws.movingToPvz || 0);
+    if ($('defWbReady')) $('defWbReady').textContent = formatInt(ws.readyAtPvz || 0);
+    if ($('defWbPicked')) $('defWbPicked').textContent = formatInt(ws.pickedUp || 0);
+    if ($('defWbExpired')) $('defWbExpired').textContent = formatInt(ws.expired || 0);
     if ($('defWbSinceSub') && ws.sinceDate) $('defWbSinceSub').textContent = `с ${ws.sinceDate} по сегодня`;
+    if ($('defWbTotalSub')) $('defWbTotalSub').textContent = `всего за период: ${formatInt(ws.totalAll || 0)} шт`;
 
     const wbTbody = $('defectsWbTableBody');
     if (wbTbody) {
       if (!state.wbDefects.length) {
-        wbTbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--ink-muted)">Заявок по браку WB пока нет</td></tr>';
+        wbTbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--ink-muted)">Возвратов на ПВЗ WB пока нет</td></tr>';
       } else {
         wbTbody.innerHTML = state.wbDefects
           .map((d) => {
-            const total = d.pending + d.approved + d.rejected;
-            const pendHtml = d.pending > 0
-              ? `<span class="days-badge days-urgent">${formatInt(d.pending)}</span>`
+            const mv = Number(d.movingToPvz) || 0;
+            const rd = Number(d.readyAtPvz) || 0;
+            const pk = Number(d.pickedUp) || 0;
+            const ex = Number(d.expired) || 0;
+            const total = mv + rd + pk + ex;
+            const readyHtml = rd > 0
+              ? `<span class="days-badge days-urgent">${formatInt(rd)} шт</span>`
               : '0';
             return `
               <tr>
@@ -744,9 +749,11 @@
                   <div class="prod-name">${escapeHtml(d.offerId)}</div>
                   <div class="stock-sub">WB ${escapeHtml(d.sku)} · ${escapeHtml(d.name)}</div>
                 </td>
-                <td class="num">${pendHtml}</td>
-                <td class="num"><strong>${formatInt(d.approved)}</strong></td>
-                <td class="num">${formatInt(d.rejected)}</td>
+                <td><span class="code-chip">${escapeHtml(d.pvz || '—')}</span></td>
+                <td class="num"><strong>${formatInt(mv)}</strong></td>
+                <td class="num">${readyHtml}</td>
+                <td class="num">${formatInt(pk)}</td>
+                <td class="num">${formatInt(ex)}</td>
                 <td class="num"><strong>${formatInt(total)}</strong></td>
               </tr>
             `;
