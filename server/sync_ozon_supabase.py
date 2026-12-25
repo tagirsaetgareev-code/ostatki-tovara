@@ -142,6 +142,246 @@ def supabase_upsert(sb_url: str, svc_key: str, table: str, rows: list[dict], on_
         )
 
 
+def wb_req(url: str, token: str, method: str = "GET", payload: object | None = None) -> object:
+    headers = {"Authorization": token}
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+    return http_json(url, method, headers, payload, retries=4)
+
+
+def sync_wb(env: dict[str, str], sb_url: str, svc_key: str) -> str:
+    token = env.get("WB_API_TOKEN", "")
+    if not token:
+        return "WB пропущен (нет WB_API_TOKEN)"
+
+    # 1. Content API: photos & titles by nmID
+    nm_meta: dict[str, dict] = {}
+    try:
+        cursor: dict[str, object] = {"limit": 100}
+        for _ in range(10):
+            res = wb_req(
+                "https://content-api.wildberries.ru/content/v2/get/cards/list",
+                token,
+                method="POST",
+                payload={"settings": {"cursor": cursor, "filter": {"withPhoto": -1}}},
+            )
+            cards = res.get("cards", []) if isinstance(res, dict) else []
+            for c in cards:
+                nm = str(c.get("nmID") or "")
+                if not nm:
+                    continue
+                photos = c.get("photos") or []
+                img = ""
+                if photos and isinstance(photos[0], dict):
+                    img = photos[0].get("tm") or photos[0].get("c246x328") or photos[0].get("big") or ""
+                nm_meta[nm] = {
+                    "title": c.get("title") or c.get("vendorCode") or f"WB {nm}",
+                    "vendorCode": c.get("vendorCode") or nm,
+                    "image": img,
+                }
+            cur_out = (res.get("cursor") or {}) if isinstance(res, dict) else {}
+            if len(cards) < 100 or not cur_out.get("nmID"):
+                break
+            cursor = {"limit": 100, "updatedAt": cur_out.get("updatedAt"), "nmID": cur_out.get("nmID")}
+            time.sleep(0.3)
+    except Exception as exc:
+        print(f"Предупреждение WB Content API: {exc}", file=sys.stderr)
+
+    # 2. Warehouse remains (async report task)
+    base = "https://seller-analytics-api.wildberries.ru/api/v1/warehouse_remains"
+    task_res = wb_req(f"{base}?groupBySa=true&groupByNm=true&groupByBarcode=true", token, method="GET")
+    task_id = (task_res.get("data") or {}).get("taskId") if isinstance(task_res, dict) else None
+    if not task_id:
+        raise RuntimeError(f"WB warehouse_remains не вернул taskId: {task_res}")
+
+    for _ in range(20):
+        time.sleep(2.0)
+        st_res = wb_req(f"{base}/tasks/{task_id}/status", token, method="GET")
+        status = (st_res.get("data") or {}).get("status") if isinstance(st_res, dict) else None
+        if status == "done":
+            break
+        if status in ("purged", "canceled", "error"):
+            raise RuntimeError(f"WB task {task_id} failed: {status}")
+
+    remains = wb_req(f"{base}/tasks/{task_id}/download", token, method="GET")
+    if not isinstance(remains, list):
+        raise RuntimeError("WB warehouse_remains download returned non-list")
+
+    # 3. Orders over last 7 days (non-cancelled) for dailySales per nmId & warehouse
+    days_window = 7
+    since = (datetime.now(timezone.utc) - timedelta(days=days_window)).strftime("%Y-%m-%d")
+    orders_by_nm_wh: dict[tuple[str, str], int] = {}
+    orders_by_nm_total: dict[str, int] = {}
+    try:
+        orders = wb_req(
+            f"https://statistics-api.wildberries.ru/api/v1/supplier/orders?dateFrom={since}",
+            token,
+            method="GET",
+        )
+        if isinstance(orders, list):
+            for o in orders:
+                if o.get("isCancel"):
+                    continue
+                nm = str(o.get("nmId") or "")
+                wh = str(o.get("warehouseName") or "Склад WB")
+                if not nm:
+                    continue
+                orders_by_nm_wh[(nm, wh)] = orders_by_nm_wh.get((nm, wh), 0) + 1
+                orders_by_nm_total[nm] = orders_by_nm_total.get(nm, 0) + 1
+    except Exception as exc:
+        print(f"Предупреждение WB Orders API: {exc}", file=sys.stderr)
+
+    # Group remains by nmId (combining barcodes if multiple sizes)
+    by_nm: dict[str, dict] = {}
+    for item in remains:
+        nm = str(item.get("nmId") or "")
+        if not nm:
+            continue
+        meta = nm_meta.get(nm, {})
+        rec = by_nm.setdefault(
+            nm,
+            {
+                "nmId": nm,
+                "vendorCode": item.get("vendorCode") or meta.get("vendorCode") or nm,
+                "name": meta.get("title") or item.get("vendorCode") or f"WB {nm}",
+                "barcode": str(item.get("barcode") or nm),
+                "image": meta.get("image", ""),
+                "toClient": 0,
+                "fromClient": 0,
+                "whStock": {},
+            },
+        )
+        for w in item.get("warehouses") or []:
+            wname = str(w.get("warehouseName") or "")
+            qty = int(w.get("quantity") or 0)
+            if wname == "В пути до получателей":
+                rec["toClient"] += qty
+            elif wname == "В пути возвраты на склад WB":
+                rec["fromClient"] += qty
+            elif wname == "Всего находится на складах":
+                continue
+            elif wname:
+                rec["whStock"][wname] = rec["whStock"].get(wname, 0) + qty
+
+    # Build normalized product list matching frontend schema
+    products = []
+    wh_idx = 1
+    all_nms = set(by_nm.keys()) | set(orders_by_nm_total.keys())
+    for nm in all_nms:
+        rec = by_nm.get(nm)
+        if not rec:
+            meta = nm_meta.get(nm, {})
+            rec = {
+                "nmId": nm,
+                "vendorCode": meta.get("vendorCode") or nm,
+                "name": meta.get("title") or f"WB {nm}",
+                "barcode": nm,
+                "image": meta.get("image", ""),
+                "toClient": 0,
+                "fromClient": 0,
+                "whStock": {},
+            }
+
+        wh_names = set(rec["whStock"].keys()) | {
+            wh for (n, wh) in orders_by_nm_wh.keys() if n == nm
+        }
+        warehouses = []
+        total_sale = 0
+        for wname in sorted(wh_names):
+            in_sale = rec["whStock"].get(wname, 0)
+            ads = round(orders_by_nm_wh.get((nm, wname), 0) / days_window, 2)
+            if in_sale == 0 and ads == 0:
+                continue
+            total_sale += in_sale
+            warehouses.append(
+                {
+                    "id": f"wb-wh-{wh_idx}",
+                    "platform": "wb",
+                    "name": wname,
+                    "inSale": in_sale,
+                    "inTransit": 0,
+                    "inAcceptance": 0,
+                    "toClient": 0,
+                    "fromClient": 0,
+                    "dailySales": ads,
+                }
+            )
+            wh_idx += 1
+
+        # Attach toClient / fromClient on first warehouse (or dedicated row if no active warehouses)
+        if rec["toClient"] > 0 or rec["fromClient"] > 0:
+            if warehouses:
+                warehouses[0]["toClient"] = rec["toClient"]
+                warehouses[0]["fromClient"] = rec["fromClient"]
+            else:
+                warehouses.append(
+                    {
+                        "id": f"wb-transit-{wh_idx}",
+                        "platform": "wb",
+                        "name": "В пути (клиенты WB)",
+                        "inSale": 0,
+                        "inTransit": 0,
+                        "inAcceptance": 0,
+                        "toClient": rec["toClient"],
+                        "fromClient": rec["fromClient"],
+                        "dailySales": 0,
+                    }
+                )
+                wh_idx += 1
+
+        if not warehouses:
+            continue
+
+        total_orders_day = orders_by_nm_total.get(nm, 0) / days_window
+        warehouses.sort(key=lambda w: -(w["dailySales"] * 100 + w["inSale"]))
+        products.append(
+            {
+                "id": f"wb-{nm}",
+                "name": rec["name"],
+                "barcode": rec["barcode"],
+                "image": rec["image"],
+                "ozonSku": rec["vendorCode"],
+                "wbSku": nm,
+                "ffStock": 0,
+                "plannedQty": 0,
+                "warehouses": warehouses,
+                "_sort": total_sale + rec["toClient"] + rec["fromClient"] + total_orders_day * 15,
+            }
+        )
+
+    products.sort(key=lambda p: -p["_sort"])
+    for p in products:
+        p.pop("_sort", None)
+
+    now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    payload = {
+        "version": 2,
+        "updatedAt": now_iso,
+        "source": "WB Seller API (КГ · автообновление)",
+        "ordersWindowDays": days_window,
+        "productsCount": len(products),
+        "products": products,
+    }
+    supabase_upsert(
+        sb_url,
+        svc_key,
+        "app_snapshots",
+        [
+            {
+                "id": "wb_main",
+                "updated_at": now_iso,
+                "source": "WB Seller API (КГ)",
+                "payload": payload,
+            }
+        ],
+        on_conflict="id",
+    )
+    sum_sale = sum(sum(w["inSale"] for w in p["warehouses"]) for p in products)
+    sum_tc = sum(sum(w["toClient"] for w in p["warehouses"]) for p in products)
+    sum_fc = sum(sum(w["fromClient"] for w in p["warehouses"]) for p in products)
+    return f"app_snapshots(wb_main)={len(products)} артикулов (продажа={sum_sale}, к клиенту={sum_tc}, от клиента={sum_fc})"
+
+
 def main() -> int:
     env = load_env(Path.home() / ".ostatki-tovara" / ".env")
     cid = env.get("OZON_CLIENT_ID", "")
@@ -392,7 +632,14 @@ def main() -> int:
 
     supabase_upsert(sb_url, svc_key, "ozon_defects", defect_rows, on_conflict="return_id")
 
-    print(f"OK [{now_iso}]: app_snapshots(ozon_main)={len(products)} артикулов, ozon_defects={len(defect_rows)} записей.")
+    wb_summary = ""
+    try:
+        wb_summary = sync_wb(env, sb_url, svc_key)
+    except Exception as exc:
+        wb_summary = f"WB ОШИБКА: {exc}"
+        print(wb_summary, file=sys.stderr)
+
+    print(f"OK [{now_iso}]: app_snapshots(ozon_main)={len(products)} артикулов, ozon_defects={len(defect_rows)} записей | {wb_summary}")
     return 0
 
 

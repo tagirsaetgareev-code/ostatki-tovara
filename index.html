@@ -77,16 +77,17 @@
 
     <!-- Вкладки разделов -->
     <nav class="main-tabs" aria-label="Разделы дашборда">
-      <button type="button" class="main-tab active" data-main-tab="stocks">Артикулы и догрузка</button>
+      <button type="button" class="main-tab active" data-main-tab="ozon">Ozon <span class="tab-count" id="tabOzonCount">0</span></button>
+      <button type="button" class="main-tab" data-main-tab="wb">Wildberries (КГ) <span class="tab-count" id="tabWbCount">0</span></button>
       <button type="button" class="main-tab" data-main-tab="defects">Браки / ПВЗ <span class="tab-count" id="tabDefectsCount">0</span></button>
     </nav>
 
     <!-- Раздел 1: Артикулы и догрузка -->
     <main class="main-content" id="dashboardContent">
       <!-- 7 карточек-итогов (физический оборот + план заявок) -->
-      <section class="kpi-grid kpi-grid-ozon" aria-label="Сводка по всему обороту Ozon">
+      <section class="kpi-grid kpi-grid-ozon" aria-label="Сводка по всему обороту">
         <article class="kpi-card kpi-total">
-          <div class="kpi-label">Всего на Ozon</div>
+          <div class="kpi-label" id="kpiTotalLabel">Всего на Ozon</div>
           <div class="kpi-value" id="kpiTotal">0</div>
           <div class="kpi-sub" id="kpiTotalSub">0 артикулов</div>
         </article>
@@ -126,7 +127,7 @@
       <section class="panel articles-shell">
         <div class="panel-header products-header">
           <div>
-            <h2>Артикулы и догрузка по кластерам</h2>
+            <h2 id="articlesHeading">Артикулы Ozon и догрузка по кластерам</h2>
             <p class="panel-subtitle" id="dispatchRuleSummary">
               Догруз считается по каждому кластеру на 10 дней остатка: средние заказы в день × 10 − остаток в продаже
             </p>

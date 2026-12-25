@@ -16,15 +16,18 @@
 
   const state = {
     session: null,
-    products: [],
+    ozonProducts: [],
+    wbProducts: [],
+    ozonUpdatedAt: null,
+    wbUpdatedAt: null,
     plannedSummary: { totalQty: 0, ordersCount: 0, clustersCount: 0 },
     defectsSummary: { movingToPvz: 0, readyAtPvz: 0, pickedUp: 0, utilized: 0, totalAll: 0, sinceDate: '' },
     defects: [],
     settings: { ...DEFAULT_SETTINGS },
     updatedAt: null,
-    sourceLabel: 'Supabase · Ozon',
+    sourceLabel: 'Supabase · Ozon + WB',
     ui: {
-      activeTab: 'stocks',
+      activeTab: 'ozon',
       statusFilter: 'all',
       onlyReplenish: false,
       search: '',
@@ -133,9 +136,12 @@
     try {
       localStorage.setItem(CACHE_KEY, JSON.stringify({
         updatedAt: state.updatedAt,
+        ozonUpdatedAt: state.ozonUpdatedAt,
+        wbUpdatedAt: state.wbUpdatedAt,
         sourceLabel: state.sourceLabel,
         plannedSummary: state.plannedSummary,
-        products: state.products,
+        ozonProducts: state.ozonProducts,
+        wbProducts: state.wbProducts,
         defectsSummary: state.defectsSummary,
         defects: state.defects,
       }));
@@ -148,12 +154,15 @@
       if (!raw) return false;
       const parsed = JSON.parse(raw);
       state.updatedAt = parsed.updatedAt || null;
+      state.ozonUpdatedAt = parsed.ozonUpdatedAt || null;
+      state.wbUpdatedAt = parsed.wbUpdatedAt || null;
       state.sourceLabel = parsed.sourceLabel || 'Кэш браузера';
       state.plannedSummary = parsed.plannedSummary || state.plannedSummary;
-      state.products = Array.isArray(parsed.products) ? parsed.products : [];
+      state.ozonProducts = Array.isArray(parsed.ozonProducts) ? parsed.ozonProducts : (Array.isArray(parsed.products) ? parsed.products : []);
+      state.wbProducts = Array.isArray(parsed.wbProducts) ? parsed.wbProducts : [];
       state.defectsSummary = parsed.defectsSummary || state.defectsSummary;
       state.defects = Array.isArray(parsed.defects) ? parsed.defects : [];
-      return state.products.length > 0;
+      return state.ozonProducts.length > 0 || state.wbProducts.length > 0;
     } catch (_) {
       return false;
     }
@@ -304,18 +313,27 @@
     const banner = $('syncBanner');
     try {
       const [snapshots, defectRows] = await Promise.all([
-        sbSelect('app_snapshots', 'id=eq.ozon_main&select=updated_at,source,payload'),
+        sbSelect('app_snapshots', 'id=in.(ozon_main,wb_main)&select=id,updated_at,source,payload'),
         sbSelect('ozon_defects', 'select=return_id,offer_id,sku,name,pvz,status,qty,return_date&limit=5000'),
       ]);
 
-      const snap = Array.isArray(snapshots) ? snapshots[0] : null;
-      if (snap && snap.payload) {
-        const payload = snap.payload;
-        state.products = Array.isArray(payload.products) ? payload.products : [];
-        state.plannedSummary = payload.plannedSummary || { totalQty: 0, ordersCount: 0, clustersCount: 0 };
-        state.updatedAt = snap.updated_at || payload.updatedAt || new Date().toISOString();
-        state.sourceLabel = snap.source || 'Supabase · Ozon';
+      const snapList = Array.isArray(snapshots) ? snapshots : [];
+      const ozonSnap = snapList.find((s) => s.id === 'ozon_main');
+      const wbSnap = snapList.find((s) => s.id === 'wb_main');
+
+      if (ozonSnap && ozonSnap.payload) {
+        state.ozonProducts = Array.isArray(ozonSnap.payload.products) ? ozonSnap.payload.products : [];
+        state.plannedSummary = ozonSnap.payload.plannedSummary || { totalQty: 0, ordersCount: 0, clustersCount: 0 };
+        state.ozonUpdatedAt = ozonSnap.updated_at || ozonSnap.payload.updatedAt || new Date().toISOString();
       }
+
+      if (wbSnap && wbSnap.payload) {
+        state.wbProducts = Array.isArray(wbSnap.payload.products) ? wbSnap.payload.products : [];
+        state.wbUpdatedAt = wbSnap.updated_at || wbSnap.payload.updatedAt || new Date().toISOString();
+      }
+
+      state.updatedAt = state.ozonUpdatedAt || state.wbUpdatedAt || new Date().toISOString();
+      state.sourceLabel = wbSnap ? 'Supabase · Ozon + WB (КГ)' : 'Supabase · Ozon';
 
       const agg = aggregateDefects(Array.isArray(defectRows) ? defectRows : []);
       state.defectsSummary = agg.summary;
@@ -324,7 +342,7 @@
       saveCachedData();
       if (banner) banner.hidden = true;
       render();
-      if (showFeedback) showToast('Данные обновлены из базы');
+      if (showFeedback) showToast('Данные Ozon и WB обновлены из базы');
     } catch (err) {
       if (String(err.message) === 'AUTH_REQUIRED') {
         showAuthScreen();
@@ -414,12 +432,28 @@
   }
 
   function render() {
-    $('lastUpdatedText').textContent = formatDateTime(state.updatedAt);
-    $('dataSourceBadge').textContent = state.sourceLabel;
-    $('dispatchRuleSummary').textContent =
-      `Догруз считается по каждому кластеру на ${state.settings.targetDays} дней остатка: средние заказы в день × ${state.settings.targetDays} − остаток в продаже`;
+    const isWb = state.ui.activeTab === 'wb';
+    const activeProducts = isWb ? state.wbProducts : state.ozonProducts;
+    const activeUpdatedAt = isWb ? (state.wbUpdatedAt || state.updatedAt) : (state.ozonUpdatedAt || state.updatedAt);
 
-    const analyzed = state.products.map(analyzeArticle);
+    $('lastUpdatedText').textContent = formatDateTime(activeUpdatedAt);
+    $('dataSourceBadge').textContent = state.sourceLabel;
+    if ($('tabOzonCount')) $('tabOzonCount').textContent = formatInt(state.ozonProducts.length);
+    if ($('tabWbCount')) $('tabWbCount').textContent = formatInt(state.wbProducts.length);
+
+    if ($('kpiTotalLabel')) {
+      $('kpiTotalLabel').textContent = isWb ? 'Всего на WB (КГ)' : 'Всего на Ozon';
+    }
+    if ($('articlesHeading')) {
+      $('articlesHeading').textContent = isWb
+        ? 'Артикулы Wildberries (КГ) и догрузка по складам'
+        : 'Артикулы Ozon и догрузка по кластерам';
+    }
+    $('dispatchRuleSummary').textContent = isWb
+      ? `Догруз считается по каждому складу WB на ${state.settings.targetDays} дней остатка (по средним заказам за 7 дней)`
+      : `Догруз считается по каждому кластеру Ozon на ${state.settings.targetDays} дней остатка: средние заказы в день × ${state.settings.targetDays} − остаток в продаже`;
+
+    const analyzed = activeProducts.map(analyzeArticle);
 
     let sumSale = 0, sumTransit = 0, sumAccept = 0, sumToClient = 0, sumFromClient = 0, sumPhysical = 0;
     for (const a of analyzed) {
@@ -439,9 +473,14 @@
     $('kpiToClient').textContent = formatInt(sumToClient);
     $('kpiFromClient').textContent = formatInt(sumFromClient);
 
-    const ps = state.plannedSummary || { totalQty: 0, ordersCount: 0, clustersCount: 0 };
-    $('kpiPlanned').textContent = formatInt(ps.totalQty);
-    $('kpiPlannedSub').textContent = `${ps.ordersCount} заявки · ${ps.clustersCount} кластеров (план)`;
+    if (isWb) {
+      $('kpiPlanned').textContent = '—';
+      $('kpiPlannedSub').textContent = 'для WB не используется';
+    } else {
+      const ps = state.plannedSummary || { totalQty: 0, ordersCount: 0, clustersCount: 0 };
+      $('kpiPlanned').textContent = formatInt(ps.totalQty);
+      $('kpiPlannedSub').textContent = `${ps.ordersCount} заявки · ${ps.clustersCount} кластеров (план)`;
+    }
 
     renderArticles(analyzed);
     renderDefects();
@@ -670,7 +709,8 @@
 
     $('btnLogout').addEventListener('click', () => {
       saveSession(null);
-      state.products = [];
+      state.ozonProducts = [];
+      state.wbProducts = [];
       state.defects = [];
       showAuthScreen();
     });
@@ -683,8 +723,9 @@
         const tab = btn.dataset.mainTab;
         state.ui.activeTab = tab;
         document.querySelectorAll('[data-main-tab]').forEach((b) => b.classList.toggle('active', b === btn));
-        $('dashboardContent').hidden = tab !== 'stocks';
+        $('dashboardContent').hidden = tab === 'defects';
         $('defectsContent').hidden = tab !== 'defects';
+        render();
       });
     });
 
@@ -747,7 +788,7 @@
     });
 
     $('btnExportJson').addEventListener('click', () => {
-      const blob = new Blob([JSON.stringify({ updatedAt: state.updatedAt, products: state.products, defects: state.defects }, null, 2)], { type: 'application/json' });
+      const blob = new Blob([JSON.stringify({ updatedAt: state.updatedAt, ozonProducts: state.ozonProducts, wbProducts: state.wbProducts, defects: state.defects }, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
