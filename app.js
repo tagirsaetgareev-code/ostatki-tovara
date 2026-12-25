@@ -447,7 +447,46 @@
     renderDefects();
   }
 
+  function renderThumb(product, article) {
+    if (product.image) {
+      return `<img class="rnp-thumb" src="${escapeHtml(product.image)}" alt="" loading="lazy">`;
+    }
+    const initials = escapeHtml((article || '?').slice(0, 2).toUpperCase());
+    return `<div class="rnp-thumb-placeholder">${initials}</div>`;
+  }
+
+  function renderClusterGrid(a) {
+    if (!a.clusterRows.length) {
+      return '<div class="stock-sub">Нет продаж и остатков по кластерам</div>';
+    }
+    return `
+      <div class="rnp-cluster-chips">
+        ${a.clusterRows
+          .map((c) => {
+            const daysText = c.daysLeft === null ? '—' : `${c.daysLeft} дн.`;
+            const rightHtml = c.needToShip > 0
+              ? `<span class="ship-qty-pill">+${formatInt(c.needToShip)} шт</span>`
+              : `<span class="days-badge days-ok">${daysText}</span>`;
+            return `
+              <div class="rnp-cluster-tile ${c.needToShip > 0 ? 'tile-urgent' : ''}">
+                <div>
+                  <div class="rnp-ct-name">${escapeHtml(c.name)}</div>
+                  <div class="rnp-ct-meta">В продаже: <strong>${formatInt(c.inSale)}</strong> · ${formatDecimal(c.dailySales)}/дн · ${daysText}</div>
+                </div>
+                <div class="rnp-ct-right">${rightHtml}</div>
+              </div>
+            `;
+          })
+          .join('')}
+      </div>
+    `;
+  }
+
   function renderArticles(analyzed) {
+    if ($('thReplenish')) {
+      $('thReplenish').textContent = `Догруз (${state.settings.targetDays} дн.)`;
+    }
+
     const q = state.ui.search.trim().toLowerCase();
     const filtered = analyzed.filter((a) => {
       if (state.ui.onlyReplenish && a.totalNeedToShip === 0) return false;
@@ -465,128 +504,106 @@
       return true;
     });
 
-    const container = $('articlesList');
+    const tbody = $('articlesTableBody');
+    const mobileWrap = $('articlesList');
     const noResults = $('noSearchResults');
     if (filtered.length === 0) {
-      container.innerHTML = '';
+      if (tbody) tbody.innerHTML = '';
+      if (mobileWrap) mobileWrap.innerHTML = '';
       noResults.hidden = false;
       return;
     }
     noResults.hidden = true;
 
-    container.innerHTML = filtered
-      .map((a) => {
-        const id = a.product.id;
-        const isExpanded = Boolean(state.ui.expandedArticles[id]);
-        const needCount = a.clustersNeedingShip.length;
-        const visibleClusters = isExpanded
-          ? a.clusterRows
-          : (needCount > 0 ? a.clustersNeedingShip : a.clusterRows.slice(0, 5));
-        const hiddenCount = a.clusterRows.length - visibleClusters.length;
+    if (tbody) {
+      tbody.innerHTML = filtered
+        .map((a) => {
+          const id = a.product.id;
+          const isOpen = Boolean(state.ui.expandedArticles[id]);
+          const needCount = a.clustersNeedingShip.length;
+          const covText = a.activeClusters > 0 ? `${a.coveredClusters}/${a.activeClusters} кл.` : '0 кл.';
+          const shipHtml = a.totalNeedToShip > 0
+            ? `<span class="ship-qty-pill">+${formatInt(a.totalNeedToShip)} шт (${needCount} кл.)</span>`
+            : '<span class="days-badge days-ok">в норме</span>';
 
-        const shipBadge = a.totalNeedToShip > 0
-          ? `<span class="rec-badge rec-urgent">Догрузить ${formatInt(a.totalNeedToShip)} шт (${needCount} ${pluralize(needCount, 'кластер', 'кластера', 'кластеров')})</span>`
-          : `<span class="rec-badge rec-ok">Запас на ${state.settings.targetDays}+ дн.</span>`;
-
-        const coverageText = a.activeClusters > 0
-          ? `Закрывает ${a.coveredClusters} из ${a.activeClusters} кластеров`
-          : 'Нет активных кластеров';
-
-        const rowsHtml = visibleClusters.length
-          ? visibleClusters
-              .map((c) => {
-                const daysHtml = c.daysLeft === null
-                  ? '—'
-                  : `<span class="days-badge ${c.daysLeft <= 3 ? 'days-urgent' : c.daysLeft < state.settings.targetDays ? 'days-warn' : 'days-ok'}">${c.daysLeft} дн.</span>`;
-                const shipHtml = c.needToShip > 0
-                  ? `<span class="ship-qty-pill">+${formatInt(c.needToShip)} шт</span>`
-                  : '<span class="stock-sub">в норме</span>';
-                return `
-                  <tr class="${c.inSale === 0 && c.dailySales > 0 ? 'row-zero-stock' : ''}">
-                    <td>${escapeHtml(c.name)}</td>
-                    <td class="num"><strong>${formatInt(c.inSale)}</strong></td>
-                    <td class="num">${formatDecimal(c.dailySales)}</td>
-                    <td class="num">${daysHtml}</td>
-                    <td class="num">${shipHtml}</td>
-                  </tr>
-                `;
-              })
-              .join('')
-          : '<tr><td colspan="5" style="text-align:center;color:var(--ink-muted)">Нет продаж и остатков по кластерам</td></tr>';
-
-        const toggleBtnHtml = a.clusterRows.length > visibleClusters.length || isExpanded
-          ? `<button type="button" class="cluster-toggle-btn" data-toggle-article="${escapeHtml(id)}">${
-              isExpanded
-                ? 'Свернуть лишние кластеры'
-                : `Показать все кластеры (+${hiddenCount})`
-            }</button>`
-          : '';
-
-        return `
-          <article class="article-card ${a.totalNeedToShip > 0 ? 'needs-replenish' : ''}">
-            <div class="article-head">
-              <div>
-                <div class="article-title-row">
-                  <h3 class="article-sku">${escapeHtml(a.article)}</h3>
-                  <span class="cluster-coverage-pill">${escapeHtml(coverageText)}</span>
+          const mainRow = `
+            <tr class="rnp-row ${isOpen ? 'is-open' : ''}" data-toggle-article="${escapeHtml(id)}" tabindex="0">
+              <td>
+                <div class="rnp-article-cell">
+                  <span class="rnp-chevron" aria-hidden="true">▸</span>
+                  ${renderThumb(a.product, a.article)}
+                  <div class="rnp-article-info">
+                    <div class="rnp-article-name">${escapeHtml(a.article)}</div>
+                    <div class="rnp-article-meta">
+                      <span class="rnp-cov-tag">${covText}</span>
+                      <span>${escapeHtml(a.product.barcode)}</span>
+                    </div>
+                  </div>
                 </div>
-                <p class="article-sub">ШК ${escapeHtml(a.product.barcode)} · ${escapeHtml(a.product.name)}</p>
-              </div>
-              <div class="article-head-right">
-                ${shipBadge}
-              </div>
-            </div>
+              </td>
+              <td class="num"><span class="rnp-val-blue">${formatInt(a.inSale)}</span></td>
+              <td class="num"><span class="${a.inTransit > 0 ? 'rnp-val-strong' : 'rnp-val-muted'}">${formatInt(a.inTransit)}</span></td>
+              <td class="num"><span class="${a.inAcceptance > 0 ? 'rnp-val-strong' : 'rnp-val-muted'}">${formatInt(a.inAcceptance)}</span></td>
+              <td class="num"><span class="rnp-val-strong">${formatInt(a.toClient)}</span></td>
+              <td class="num"><span class="${a.fromClient > 0 ? 'rnp-val-strong' : 'rnp-val-muted'}">${formatInt(a.fromClient)}</span></td>
+              <td class="num"><span class="rnp-val-strong">${formatDecimal(a.totalAds)}</span></td>
+              <td class="num"><span class="${a.plannedQty > 0 ? 'rnp-val-plan' : 'rnp-val-muted'}">${formatInt(a.plannedQty)}</span></td>
+              <td class="num">${shipHtml}</td>
+            </tr>
+          `;
 
-            <div class="article-stats-strip">
-              <div class="a-stat">
-                <span class="a-stat-label">В продаже</span>
-                <span class="a-stat-val accent-blue">${formatInt(a.inSale)} шт</span>
-              </div>
-              <div class="a-stat">
-                <span class="a-stat-label">В пути на склад</span>
-                <span class="a-stat-val">${formatInt(a.inTransit)} шт</span>
-              </div>
-              <div class="a-stat">
-                <span class="a-stat-label">В приёмке</span>
-                <span class="a-stat-val">${formatInt(a.inAcceptance)} шт</span>
-              </div>
-              <div class="a-stat">
-                <span class="a-stat-label">До клиента</span>
-                <span class="a-stat-val">${formatInt(a.toClient)} шт</span>
-              </div>
-              <div class="a-stat">
-                <span class="a-stat-label">От клиента</span>
-                <span class="a-stat-val">${formatInt(a.fromClient)} шт</span>
-              </div>
-              <div class="a-stat">
-                <span class="a-stat-label">Заказов / день</span>
-                <span class="a-stat-val">${formatDecimal(a.totalAds)}</span>
-              </div>
-              <div class="a-stat">
-                <span class="a-stat-label">Заявки (план)</span>
-                <span class="a-stat-val accent-plan">${formatInt(a.plannedQty)} шт</span>
-              </div>
-            </div>
+          if (!isOpen) return mainRow;
+          return `${mainRow}
+            <tr class="rnp-detail-row">
+              <td colspan="9">
+                <div class="rnp-detail-inner">
+                  ${renderClusterGrid(a)}
+                </div>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
 
-            <div class="article-clusters-wrap">
-              <table class="cluster-table">
-                <thead>
-                  <tr>
-                    <th>Кластер Ozon</th>
-                    <th class="num">В продаже</th>
-                    <th class="num">Заказов / день</th>
-                    <th class="num">Хватит на</th>
-                    <th class="num">Догруз на ${state.settings.targetDays} дн.</th>
-                  </tr>
-                </thead>
-                <tbody>${rowsHtml}</tbody>
-              </table>
-              ${toggleBtnHtml}
-            </div>
-          </article>
-        `;
-      })
-      .join('');
+    if (mobileWrap) {
+      mobileWrap.innerHTML = filtered
+        .map((a) => {
+          const id = a.product.id;
+          const isOpen = Boolean(state.ui.expandedArticles[id]);
+          const needCount = a.clustersNeedingShip.length;
+          const covText = a.activeClusters > 0 ? `${a.coveredClusters}/${a.activeClusters} кл.` : '0 кл.';
+          const shipHtml = a.totalNeedToShip > 0
+            ? `<span class="ship-qty-pill">+${formatInt(a.totalNeedToShip)} шт (${needCount} кл.)</span>`
+            : '<span class="days-badge days-ok">в норме</span>';
+
+          return `
+            <article class="article-card ${a.totalNeedToShip > 0 ? 'needs-replenish' : ''}">
+              <div class="article-head" data-toggle-article="${escapeHtml(id)}" style="cursor:pointer">
+                <div class="rnp-article-cell" style="min-width:0;flex:1">
+                  ${renderThumb(a.product, a.article)}
+                  <div class="rnp-article-info">
+                    <div class="rnp-article-name">${escapeHtml(a.article)}</div>
+                    <div class="rnp-article-meta">
+                      <span class="rnp-cov-tag">${covText}</span>
+                      <span>${formatDecimal(a.totalAds)}/дн</span>
+                    </div>
+                  </div>
+                </div>
+                ${shipHtml}
+              </div>
+              <div class="article-stats-strip">
+                <div class="a-stat"><span class="a-stat-label">В продаже</span><span class="a-stat-val accent-blue">${formatInt(a.inSale)}</span></div>
+                <div class="a-stat"><span class="a-stat-label">Путь / приём</span><span class="a-stat-val">${formatInt(a.inTransit)} / ${formatInt(a.inAcceptance)}</span></div>
+                <div class="a-stat"><span class="a-stat-label">К / от клиента</span><span class="a-stat-val">${formatInt(a.toClient)} / ${formatInt(a.fromClient)}</span></div>
+                <div class="a-stat"><span class="a-stat-label">Заявки (план)</span><span class="a-stat-val accent-plan">${formatInt(a.plannedQty)}</span></div>
+              </div>
+              ${isOpen ? `<div class="rnp-detail-inner">${renderClusterGrid(a)}</div>` : ''}
+            </article>
+          `;
+        })
+        .join('');
+    }
   }
 
   function renderDefects() {

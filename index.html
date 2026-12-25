@@ -154,8 +154,28 @@
           </div>
         </div>
 
-        <!-- Поартикульные карточки -->
-        <div id="articlesList" class="articles-list"></div>
+        <!-- Компактная таблица по артикулам (РНП-вид) -->
+        <div class="rnp-table-wrap" id="rnpTableWrap">
+          <table class="rnp-table">
+            <thead>
+              <tr>
+                <th class="col-article">Артикул / кластеры</th>
+                <th class="num">В продаже</th>
+                <th class="num">В пути</th>
+                <th class="num">В приёмке</th>
+                <th class="num">До клиента</th>
+                <th class="num">От клиента</th>
+                <th class="num">Заказов/дн</th>
+                <th class="num">Заявки (план)</th>
+                <th class="num" id="thReplenish">Догруз (10 дн.)</th>
+              </tr>
+            </thead>
+            <tbody id="articlesTableBody"></tbody>
+          </table>
+        </div>
+
+        <!-- Компактные карточки для телефона -->
+        <div id="articlesList" class="articles-mobile-list"></div>
 
         <div class="no-results" id="noSearchResults" hidden>
           По этому фильтру ничего не найдено. Попробуйте очистить поиск или выбрать «Все».

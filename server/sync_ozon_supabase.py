@@ -41,8 +41,11 @@ def http_json(url: str, method: str, headers: dict[str, str], payload: object | 
         except urllib.error.HTTPError as e:
             err_body = e.read().decode("utf-8", errors="replace")
             last_err = RuntimeError(f"HTTP {e.code} on {url}: {err_body[:300]}")
-            if e.code in (429, 500, 502, 503, 504):
-                time.sleep(1.5 * (attempt + 1))
+            if e.code == 429:
+                time.sleep(4.0 * (attempt + 1))
+                continue
+            if e.code in (500, 502, 503, 504):
+                time.sleep(2.0 * (attempt + 1))
                 continue
             raise last_err
         except Exception as e:
@@ -52,11 +55,13 @@ def http_json(url: str, method: str, headers: dict[str, str], payload: object | 
 
 
 def ozon_post(endpoint: str, payload: dict, cid: str, key: str) -> dict:
+    time.sleep(1.2)
     return http_json(
         f"https://api-seller.ozon.ru{endpoint}",
         "POST",
         {"Client-Id": cid, "Api-Key": key, "Content-Type": "application/json"},
         payload,
+        retries=5,
     )
 
 
@@ -221,10 +226,19 @@ def main() -> int:
             if not sku:
                 continue
             barcodes = it.get("barcodes") or []
+            pimg = it.get("primary_image")
+            if isinstance(pimg, list):
+                img_url = pimg[0] if pimg else ""
+            else:
+                img_url = str(pimg or "")
+            if not img_url:
+                imgs = it.get("images") or []
+                img_url = imgs[0] if imgs else ""
             sku_meta[str(sku)] = {
                 "name": it.get("name") or it.get("offer_id") or f"SKU {sku}",
                 "offer_id": it.get("offer_id") or str(sku),
                 "barcode": barcodes[0] if barcodes else str(sku),
+                "image": img_url,
                 "sku": str(sku),
             }
 
@@ -304,6 +318,7 @@ def main() -> int:
             "id": f"ozon-{sku}",
             "name": meta["name"],
             "barcode": meta["barcode"],
+            "image": meta.get("image", ""),
             "ozonSku": meta["offer_id"],
             "wbSku": "",
             "ffStock": 0,
