@@ -256,11 +256,19 @@ def sync_wb(env: dict[str, str], sb_url: str, svc_key: str) -> str:
     if not isinstance(remains, list):
         raise RuntimeError("WB warehouse_remains download returned non-list")
 
-    # 3. Orders over last 7 days (non-cancelled) for dailySales per nmId & warehouse
+    # 3. Orders over last 7 days (non-cancelled), strictly split by warehouseType (FBS vs FBO)
     days_window = 7
     since = (datetime.now(timezone.utc) - timedelta(days=days_window)).strftime("%Y-%m-%d")
-    orders_by_nm_wh: dict[tuple[str, str], int] = {}
+    fbo_orders_by_nm_wh: dict[tuple[str, str], int] = {}
+    fbs_orders_by_nm: dict[str, int] = {}
     orders_by_nm_total: dict[str, int] = {}
+
+    def normalize_wb_fbo_wh(wname: str) -> str:
+        low = wname.lower()
+        if "рф" in low or "пфц" in low or "сфо" in low:
+            return "Склад WB РФ (FBO)"
+        return wname
+
     try:
         orders = wb_req(
             f"https://statistics-api.wildberries.ru/api/v1/supplier/orders?dateFrom={since}",
@@ -272,15 +280,20 @@ def sync_wb(env: dict[str, str], sb_url: str, svc_key: str) -> str:
                 if o.get("isCancel"):
                     continue
                 nm = str(o.get("nmId") or "")
-                wh = str(o.get("warehouseName") or "Склад WB")
                 if not nm:
                     continue
-                orders_by_nm_wh[(nm, wh)] = orders_by_nm_wh.get((nm, wh), 0) + 1
+                wtype = str(o.get("warehouseType") or "").strip().lower()
+                wh = str(o.get("warehouseName") or "Склад WB")
                 orders_by_nm_total[nm] = orders_by_nm_total.get(nm, 0) + 1
+                if "продавц" in wtype:
+                    fbs_orders_by_nm[nm] = fbs_orders_by_nm.get(nm, 0) + 1
+                else:
+                    norm_wh = normalize_wb_fbo_wh(wh)
+                    fbo_orders_by_nm_wh[(nm, norm_wh)] = fbo_orders_by_nm_wh.get((nm, norm_wh), 0) + 1
     except Exception as exc:
         print(f"Предупреждение WB Orders API: {exc}", file=sys.stderr)
 
-    # Group remains by nmId (combining barcodes if multiple sizes)
+    # Group remains by nmId (normalizing RF FBO warehouses to match WB orders reporting)
     by_nm: dict[str, dict] = {}
     for item in remains:
         nm = str(item.get("nmId") or "")
@@ -310,7 +323,8 @@ def sync_wb(env: dict[str, str], sb_url: str, svc_key: str) -> str:
             elif wname == "Всего находится на складах":
                 continue
             elif wname:
-                rec["whStock"][wname] = rec["whStock"].get(wname, 0) + qty
+                norm_wh = normalize_wb_fbo_wh(wname)
+                rec["whStock"][norm_wh] = rec["whStock"].get(norm_wh, 0) + qty
 
     # Build normalized product list matching frontend schema
     products = []
@@ -332,13 +346,13 @@ def sync_wb(env: dict[str, str], sb_url: str, svc_key: str) -> str:
             }
 
         wh_names = set(rec["whStock"].keys()) | {
-            wh for (n, wh) in orders_by_nm_wh.keys() if n == nm
+            wh for (n, wh) in fbo_orders_by_nm_wh.keys() if n == nm
         }
         warehouses = []
         total_sale = 0
         for wname in sorted(wh_names):
             in_sale = rec["whStock"].get(wname, 0)
-            ads = round(orders_by_nm_wh.get((nm, wname), 0) / days_window, 2)
+            ads = round(fbo_orders_by_nm_wh.get((nm, wname), 0) / days_window, 2)
             if in_sale == 0 and ads == 0:
                 continue
             total_sale += in_sale
@@ -379,8 +393,11 @@ def sync_wb(env: dict[str, str], sb_url: str, svc_key: str) -> str:
                 wh_idx += 1
 
         fbs_qty = fbs_by_nm.get(nm, 0)
-        fbs_whs = fbs_wh_by_nm.get(nm, [])
-        if not warehouses and fbs_qty == 0:
+        fbs_ads = round(fbs_orders_by_nm.get(nm, 0) / days_window, 2)
+        fbs_whs = [dict(x, dailySales=fbs_ads) for x in fbs_wh_by_nm.get(nm, [])]
+        if not fbs_whs and fbs_ads > 0:
+            fbs_whs = [{"name": "Склад продавца (ФБС)", "amount": 0, "dailySales": fbs_ads}]
+        if not warehouses and fbs_qty == 0 and fbs_ads == 0:
             continue
 
         total_orders_day = orders_by_nm_total.get(nm, 0) / days_window
@@ -396,6 +413,7 @@ def sync_wb(env: dict[str, str], sb_url: str, svc_key: str) -> str:
                 "ffStock": 0,
                 "plannedQty": fbs_qty,
                 "fbsStock": fbs_qty,
+                "fbsDailySales": fbs_ads,
                 "fbsWarehouses": fbs_whs,
                 "warehouses": warehouses,
                 "_sort": total_sale + rec["toClient"] + rec["fromClient"] + fbs_qty + total_orders_day * 15,

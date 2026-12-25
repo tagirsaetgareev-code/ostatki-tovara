@@ -422,6 +422,7 @@
     const totalNeedToShip = clustersNeedingShip.reduce((s, c) => s + c.needToShip, 0);
     const totalPhysical = inSale + inTransit + inAcceptance + toClient + fromClient;
     const plannedQty = Number(product.plannedQty) || 0;
+    const fbsDailySales = Number(product.fbsDailySales) || 0;
 
     return {
       product,
@@ -433,7 +434,9 @@
       fromClient,
       totalPhysical,
       plannedQty,
-      totalAds,
+      totalAds: totalAds + fbsDailySales,
+      fboAds: totalAds,
+      fbsDailySales,
       coveredClusters,
       activeClusters,
       clusterRows,
@@ -515,15 +518,19 @@
   function renderClusterGrid(a) {
     const fbsWhs = Array.isArray(a.product.fbsWarehouses) ? a.product.fbsWarehouses : [];
     const fbsTiles = fbsWhs
-      .map((f) => `
-        <div class="rnp-cluster-tile" style="border-color:#C7D2FE;background:#F8FAFF">
-          <div>
-            <div class="rnp-ct-name">ФБС · ${escapeHtml(f.name)}</div>
-            <div class="rnp-ct-meta">Актуальный выставленный остаток</div>
+      .map((f) => {
+        const fAds = Number(f.dailySales ?? a.fbsDailySales) || 0;
+        const fDays = fAds > 0 ? `${Math.floor((Number(f.amount) || 0) / fAds)} дн.` : '—';
+        return `
+          <div class="rnp-cluster-tile" style="border-color:#C7D2FE;background:#F8FAFF">
+            <div>
+              <div class="rnp-ct-name">ФБС · ${escapeHtml(f.name)}</div>
+              <div class="rnp-ct-meta">Выставлено: <strong>${formatInt(f.amount)}</strong> · ${formatDecimal(fAds)}/дн · ${fDays}</div>
+            </div>
+            <div class="rnp-ct-right"><span class="rnp-val-plan">ФБС</span></div>
           </div>
-          <div class="rnp-ct-right"><span class="rnp-val-plan">${formatInt(f.amount)} шт</span></div>
-        </div>
-      `)
+        `;
+      })
       .join('');
 
     if (!a.clusterRows.length && !fbsTiles) {
