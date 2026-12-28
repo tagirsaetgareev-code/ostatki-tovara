@@ -582,6 +582,8 @@ def main() -> int:
                     "ACCEPTED_AT_SUPPLY_WAREHOUSE",
                     "IN_TRANSIT",
                     "ACCEPTANCE_AT_STORAGE_WAREHOUSE",
+                    "REPORTS_CONFIRMATION_AWAITING",
+                    "REPORT_REJECTED",
                 ]
             },
             "limit": 100,
